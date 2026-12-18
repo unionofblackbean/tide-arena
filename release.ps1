@@ -10,7 +10,8 @@ $sha=git rev-parse HEAD
 git fetch origin --tags
 $tags=@(git tag --list 'v*' --sort=-version:refname | Where-Object {$_ -match '^v\d+\.\d+\.\d+$'})
 if (!$Version){
-    $Version=git tag --points-at HEAD | Where-Object {$_ -in $tags} | Select-Object -First 1
+    $headTag=git tag --points-at HEAD | Where-Object {$_ -in $tags} | Select-Object -First 1
+    if ($headTag){$Version=$headTag}
     if (!$Version){
         if (!$tags.Count){$Version='v0.1.0'}
         else{$v=[version]$tags[0].Substring(1); $Version="v$($v.Major).$($v.Minor).$($v.Build+1)"}
