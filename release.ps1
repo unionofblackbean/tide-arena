@@ -23,8 +23,7 @@ $godot=$env:GODOT_BIN
 if (!$godot){$godot=git config --get --default godot godot.bin}
 $profileDir=$env:GODOT_PROFILE
 if (!$profileDir){$profileDir=git config --get --default "$env:APPDATA" godot.profile}
-$env:APPDATA=$profileDir
-if (Test-Path "$profileDir/local"){$env:LOCALAPPDATA="$profileDir/local"}
+
 $dir=Join-Path $PSScriptRoot "Build/releases/$Version/$([guid]::NewGuid().ToString('N').Substring(0,8))"
 New-Item -Type Directory -Path $dir | Out-Null
 Write-Host "$Version $sha $dir"
@@ -39,7 +38,17 @@ $cfg=$cfg.Replace('[preset.1.options]',"[preset.1.options]`nversion/code=$code`n
 Set-Content $preset $cfg -Encoding utf8
 function Invoke-TideGodot([string]$label,[string[]]$arguments,[string]$expect=''){
     Write-Host "Godot $label"
-    & $godot --headless --path $game @arguments *> "$dir/$label.log"
+    # Isolate the exporter profile without changing GitHub CLI credential lookup.
+    $roaming=$env:APPDATA
+    $local=$env:LOCALAPPDATA
+    try {
+        $env:APPDATA=$profileDir
+        if (Test-Path "$profileDir/local"){$env:LOCALAPPDATA="$profileDir/local"}
+        & $godot --headless --path $game @arguments *> "$dir/$label.log"
+    } finally {
+        $env:APPDATA=$roaming
+        $env:LOCALAPPDATA=$local
+    }
     $log=Get-Content "$dir/$label.log" -Raw
     if ($log -match 'SCRIPT ERROR|Parse Error|Assertion failed|Export failed' -or $log -notmatch $expect){throw "See $dir/$label.log"}
 }
@@ -66,6 +75,8 @@ if ((git rev-parse HEAD) -ne $sha){throw 'HEAD changed during build'}
 if ($Version -notin $tags){git tag $Version $sha}
 git push --atomic -u origin main "refs/tags/$Version"
 $notes=@"
+19 名可选角色，支持局域网 3v3 与机器人补位，包含 17 名重制角色。
+
 $(git log -1 --format=%s)
 
 - Windows x64 下载 TideArena.exe。
