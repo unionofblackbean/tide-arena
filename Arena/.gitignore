@@ -1,0 +1,3 @@
+.godot/
+*.keystore
+export_credentials.cfg

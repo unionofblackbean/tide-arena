@@ -1,0 +1,497 @@
+extends "res://view.gd"
+
+const PORT=27641
+var slots={1:0}
+var picks={}
+var route=0
+var server_ip=""
+var sound=preload("res://sound.gd").new()
+var audio_state=0
+var heard=[]
+var step_time=0.0
+var join_timeout=0.0
+var inputs=[]
+var stale=[]
+var frame=0
+var pending=0
+var fingers={}
+var args=OS.get_cmdline_user_args()
+var panel=Control.new()
+var address
+var notice
+
+var error_text=""
+var last_frame=-1
+
+func _ready():
+	font.font_names=PackedStringArray(["Microsoft YaHei","Noto Sans CJK SC","Droid Sans Fallback","Arial"])
+	font.font_weight=800
+	var theme=Theme.new()
+	theme.default_font=font
+	theme.default_font_size=23
+	panel.theme=theme
+	add_child(panel)
+	add_child(sound)
+	for i in 6:
+		inputs.append([Vector2.ZERO,Vector2.ZERO,0])
+		stale.append(0.0)
+	var keys=[KEY_A,KEY_D,KEY_W,KEY_S,KEY_E,KEY_Q,KEY_ESCAPE]
+	var names=["left","right","up","down","burst","nova","back"]
+	for i in keys.size():
+		var ev=InputEventKey.new()
+		ev.physical_keycode=keys[i]
+		InputMap.add_action(names[i])
+		InputMap.action_add_event(names[i],ev)
+	var mouse=InputEventMouseButton.new()
+	mouse.button_index=MOUSE_BUTTON_LEFT
+	InputMap.add_action("attack")
+	InputMap.action_add_event("attack",mouse)
+	multiplayer.peer_connected.connect(connected)
+	multiplayer.peer_disconnected.connect(disconnected)
+	multiplayer.connected_to_server.connect(func():print("connected_to_server"))
+	multiplayer.server_disconnected.connect(host_left)
+	multiplayer.connection_failed.connect(func():leave("连接失败，请检查 IP 和网络"))
+	menu()
+	if "--pick" in args: select_screen(0)
+	if "--hero" in args: select_hero(clampi(int(args[args.find("--hero")+1]),0,R.DATA.size()-1))
+	if "--host" in args: host()
+	if "--join" in args: join_room()
+	if "--touch" in args: touch=true
+	if "--play" in args: start()
+	if "--demo" in args:
+		chosen=13
+		start()
+		for i in 6:
+			game.players[i].p=Vector2(800,800)+[Vector2(0,155),Vector2(122,-100),Vector2(-205,175),Vector2(-152,-70),Vector2(234,165),Vector2(286,-30)][i]
+		game.players[0].aim=Vector2.UP
+		if "--grass" in args:
+			game.players[0].p=Vector2(792,1098)
+			game.players[2].p=Vector2(504,781)
+			game.players[1].p=Vector2(1100,800)
+			for b in game.players: b.bot=false
+		if "--results" in args: finish()
+	if "--capture" in args and OS.has_feature("editor"): capture()
+
+func _notification(what):
+	if what==NOTIFICATION_WM_CLOSE_REQUEST:
+		get_tree().auto_accept_quit=false
+		shutdown()
+
+func shutdown():
+	sound.silence()
+	await get_tree().create_timer(0.12).timeout
+	get_tree().quit()
+
+func capture():
+	await get_tree().create_timer(0.8).timeout
+	get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path("res://../"+mode+".png"))
+	shutdown()
+
+func clear_panel():
+	for c in panel.get_children():
+		panel.remove_child(c)
+		c.queue_free()
+	fingers.clear()
+	stick=Vector2.ZERO
+	joystick=-1
+	pending=0
+
+func button(title,x,y,w,h,tint,action):
+	var b=Button.new()
+	b.text=title
+	b.position=Vector2(x,y)
+	b.size=Vector2(w,h)
+	b.focus_mode=Control.FOCUS_NONE
+	for state in ["normal","hover","pressed"]:
+		var box=StyleBoxFlat.new()
+		box.set_corner_radius_all(16)
+		box.bg_color=tint.lightened(0.13 if state=="hover" else 0.0)
+		box.border_color=tint.darkened(0.35)
+		box.border_width_bottom=2 if state=="pressed" else 6
+		b.add_theme_stylebox_override(state,box)
+	for state in ["font_color","font_hover_color","font_pressed_color"]:
+		b.add_theme_color_override(state,INK if tint==GOLD or tint==MINT else Color.WHITE)
+	b.pressed.connect(func(): sound.play(chosen,"ui"))
+	b.pressed.connect(action)
+	panel.add_child(b)
+	return b
+
+func menu():
+	clear_panel()
+	mode="menu"
+	sound.music("menu")
+	audio_button()
+	button("快速试玩   ▶",735,270,384,75,GOLD,select_screen.bind(0))
+	button("创建房间",735,362,384,65,MINT,select_screen.bind(1))
+	address=LineEdit.new()
+	address.position=Vector2(735,446)
+	address.size=Vector2(233,60)
+	address.text=server_ip
+	address.placeholder_text="输入房主 IP"
+	address.virtual_keyboard_type=LineEdit.KEYBOARD_TYPE_DEFAULT
+	panel.add_child(address)
+	button("加入",982,446,137,60,BLUE,select_screen.bind(2))
+	notice=Label.new()
+	notice.position=Vector2(735,532)
+	notice.text=error_text
+	notice.add_theme_font_size_override("font_size",18)
+	panel.add_child(notice)
+
+func audio_button():
+	var b=button("",32,28,150,46,INK,func():pass)
+	b.text=["声音  开","仅音效","静音"][audio_state]
+	b.pressed.connect(func():
+		audio_state=(audio_state+1)%3
+		b.text=["声音  开","仅音效","静音"][audio_state]
+		sound.set_levels(0.8 if audio_state==0 else 0.0,0.0 if audio_state==2 else 0.9))
+
+func select_screen(path):
+	if mode=="menu": server_ip=address.text.strip_edges()
+	if path==2 and not server_ip.is_valid_ip_address():
+		notice.text="请输入有效的房主 IP"
+		return
+	route=path
+	clear_panel()
+	mode="pick"
+	button("返回",42,28,115,52,INK,menu)
+	for i in R.DATA.size():
+		var b=Button.new()
+		b.flat=true
+		b.focus_mode=Control.FOCUS_NONE
+		b.position=cell(i)
+		b.size=Vector2(146,120)
+		b.pressed.connect(select_hero.bind(i))
+		panel.add_child(b)
+	for i in 3:
+		var b=Button.new()
+		b.flat=true
+		b.position=Vector2(851,342+i*80)
+		b.size=Vector2(370,78)
+		b.pressed.connect(preview.bind(i))
+		panel.add_child(b)
+	button(["开始试玩","创建房间","加入房间"][route],861,613,348,69,GOLD,confirm_pick)
+	select_hero(chosen)
+
+func select_hero(id):
+	chosen=id
+	preview_at=-10
+	sound.play(id,"ui")
+	sound.speech.stop()
+	sound.say(id,"pick")
+
+func preview(i):
+	sound.say(chosen,["a","e","q"][i])
+	preview_at=clock
+	preview_kind=i+2
+	sound.play(chosen,["a","e","q"][i])
+
+func confirm_pick():
+	if route==0: start()
+	elif route==1: host()
+	else: join_room()
+
+func leave(reason=""):
+	picks.clear()
+	join_timeout=0
+
+	multiplayer.multiplayer_peer.close()
+	multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
+	slots={1:0}
+	me=0
+	last_frame=-1
+	error_text=reason
+	menu()
+
+func host():
+	var peer=ENetMultiplayerPeer.new()
+	if peer.create_server(PORT,5)!=OK:
+		leave("开房失败，端口可能已被占用")
+		return
+	multiplayer.multiplayer_peer=peer
+	clear_panel()
+	mode="lobby"
+	local_ip=""
+	for ip in IP.get_local_addresses():
+		if ip.begins_with("192.168.") or ip.begins_with("10.") or ip.begins_with("172."):
+			local_ip+=ip+"  "
+	button("开始对战",458,475,364,72,GOLD,start)
+	button("返回",44,40,124,54,BLUE,leave)
+
+func join_room():
+	var ip=server_ip
+	if "--join" in args: ip="127.0.0.1"
+	if not ip.is_valid_ip_address():
+		notice.text="请输入有效的 IP 地址"
+		return
+	var peer=ENetMultiplayerPeer.new()
+	if peer.create_client(ip,PORT)!=OK:
+		leave("无法创建连接")
+		return
+	multiplayer.multiplayer_peer=peer
+	clear_panel()
+	mode="waiting"
+	join_timeout=10
+	button("返回",44,40,124,54,BLUE,leave)
+
+func connected(id):
+	print("peer_connected ",id)
+	if not multiplayer.is_server():
+		if id==1: register.rpc_id(1,chosen)
+		return
+
+@rpc("any_peer","call_remote","reliable")
+func register(hero:int):
+	var id=multiplayer.get_remote_sender_id()
+	if not multiplayer.is_server() or slots.has(id) or hero<0 or hero>=R.DATA.size(): return
+	for i in range(1,6):
+		if i not in slots.values():
+			slots[id]=i
+			picks[i]=hero
+			registered.rpc_id(id,i)
+			if mode=="play":
+				var old=game.players[i]
+				var fresh=game.dict_player(i,hero)
+				for k in ["k","d","damage","p"]: fresh[k]=old[k]
+				game.players[i]=fresh
+				game.init_hero(fresh)
+				game.objects=game.objects.filter(func(o):return o.id!=i)
+				game.shots=game.shots.filter(func(s):return s[2]!=i)
+				game.players[i].bot=false
+				begin.rpc_id(id,i,game.players.map(func(p):return p.hero))
+			return
+
+@rpc("authority","call_remote","reliable")
+func registered(seat:int):
+	me=seat
+	join_timeout=0
+
+func disconnected(id):
+	print("peer_disconnected ",id)
+	if slots.has(id):
+		var i=slots[id]
+		slots.erase(id)
+		picks.erase(i)
+		game.players[i].bot=true
+		inputs[i]=[Vector2.ZERO,Vector2.ZERO,0]
+
+func start():
+	var pool=range(R.DATA.size())
+	pool.erase(chosen)
+	pool.shuffle()
+	var ids=[chosen]
+	for i in range(1,6): ids.append(picks.get(i,pool.pop_back()))
+	if "--demo" in args: ids=[13,6,4,1,0,8]
+	game=Battle.new(ids)
+	if "--smoke" in args: game.left=8
+	for id in slots:
+		game.players[slots[id]].bot=false
+		if id!=1: begin.rpc_id(id,slots[id],ids)
+	begin(0,ids)
+
+@rpc("authority","call_remote","reliable")
+func begin(i:int,ids:Array):
+	if i!=0: game=Battle.new(ids)
+	sound.music("play")
+	sound.play(ids[i],"spawn")
+	heard=[]
+	previous_kills=0
+	previous_energy=0
+	for seat in 6: heard.append([0,0,0])
+	visual.clear()
+	join_timeout=0
+	me=i
+	clear_panel()
+	mode="play"
+	frame=0
+	won_time=0
+	button("退出",1154,22,102,48,INK,leave)
+
+@rpc("any_peer","call_remote","unreliable_ordered")
+func submit(move:Vector2,aim:Vector2,mask:int):
+	var id=multiplayer.get_remote_sender_id()
+	if not multiplayer.is_server() or not slots.has(id) or mode!="play": return
+	if not move.is_finite() or not aim.is_finite() or move.length()>1.01 or aim.length()>1.01: return
+	var i=slots[id]
+	inputs[i]=[move,aim,(mask&7)|inputs[i][2]]
+	stale[i]=0.0
+
+@rpc("authority","call_remote","unreliable_ordered")
+func receive(n:int,packet:PackedByteArray):
+	if n<=last_frame or mode!="play": return
+	var data=bytes_to_var(packet.decompress_dynamic(131072,FileAccess.COMPRESSION_DEFLATE))
+	last_frame=n
+	game.left=data[0]
+	for p in data[1].size():
+		var a={}
+		for j in NET_FIELDS.size():
+			if data[1][p][j]!=null: a[NET_FIELDS[j]]=data[1][p][j]
+		data[1][p]=a
+	game.players=data[1]
+	game.shots=unpack_shots(data[2])
+	game.effects=data[3]
+	game.objects=[]
+	for o in data[4]:
+		game.objects.append({"id":o[0],"type":o[1],"p":o[2],"r":o[3],"stage":o[4],"life":o[5],"fraction":o[6]})
+	play_events()
+	if "--smoke" in args and n%60==0: print("sync ",n," ",me," ",game.players[me].p," ",game.players[me].cd)
+	if game.left<=0: finish()
+
+@rpc("authority","call_remote","reliable")
+func result(n:int,data:PackedByteArray):
+	receive(n,data)
+
+func finish():
+	mode="end"
+	sound.music("end")
+	sound.play(mvp().hero,"win")
+	if multiplayer.is_server() and multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+		multiplayer.multiplayer_peer.refuse_new_connections=true
+	clear_panel()
+	button("返回主界面",818,584,300,65,GOLD,leave)
+	if "--smoke" in args:
+		print("SCORES ",game.score(0)," ",game.score(1))
+		print("RESULT ",game.ranking().map(func(a):return [a.id,a.k,a.d,a.damage]))
+		get_tree().create_timer(1).timeout.connect(shutdown)
+
+func _input(e):
+	if e.is_action_pressed("back") and mode!="menu":
+		leave()
+		return
+	if mode!="play": return
+	if e is InputEventScreenTouch:
+		touch=true
+		if e.pressed:
+			if e.position.x<600 and joystick<0:
+				joystick=e.index
+				origin=e.position
+			else:
+				for i in 3:
+					if e.position.distance_to(PADS[i])<65:
+						fingers[e.index]=i
+						pending|=1<<i
+		else:
+			fingers.erase(e.index)
+			if joystick==e.index:
+				joystick=-1
+				stick=Vector2.ZERO
+	if e is InputEventScreenDrag and e.index==joystick:
+		stick=((e.position-origin)/75).limit_length()
+	if not touch and e.is_action_pressed("attack"): pending|=1
+	if e.is_action_pressed("burst"): pending|=2
+	if e.is_action_pressed("nova"): pending|=4
+
+var previous_kills=0
+var previous_energy=0
+func play_events():
+	for b in game.players:
+		var prev=heard[b.id]
+		if prev[2]!=b.d:
+			if b.id==me: sound.say(b.hero,"death")
+			sound.play(b.hero,"death")
+			prev[2]=b.d
+		if b.dead!=0: continue
+		var pan=(b.p.x-game.players[me].p.x)/590.0
+		if prev[0]!=b.seq and b.action>=2 and b.time<0.15:
+			if b.id==me: sound.say(b.hero,["a","e","q"][b.action-2])
+			sound.play(b.hero,["a","e","q"][b.action-2],pan)
+		if prev[1]!=b.hitseq and b.hit>0: sound.play(b.hero,"hit",pan)
+		prev[0]=b.seq
+		prev[1]=b.hitseq
+	var a=game.players[me]
+	if a.k>previous_kills: sound.say(a.hero,"kill")
+	if a.energy>=100 and previous_energy<100: sound.say(a.hero,"ready")
+	previous_energy=a.energy
+	previous_kills=a.k
+	if a.dead>0: step_time=-1
+	elif step_time<0:
+		sound.play(a.hero,"spawn")
+		step_time=clock
+	elif a.moving and step_time<=clock:
+		sound.play(a.hero,"step")
+		step_time=clock+0.245
+
+func _physics_process(dt):
+	if join_timeout>0:
+		join_timeout-=dt
+		if join_timeout<=0: leave("连接超时，请检查房主 IP")
+	if mode=="lobby":
+		count=slots.size()
+		if "--smoke" in args and count==6: start()
+	if mode!="play": return
+	frame+=1
+	var move=Input.get_vector("left","right","up","down")+stick
+	var aim=Vector2.ZERO
+	if not touch:
+		aim=(get_global_mouse_position()-screen(game.players[me].p))/SCALE_MAP
+		aim=(aim/495.0).limit_length() if game.players[me].hero==18 else aim.normalized()
+		if Input.is_action_pressed("attack"): pending|=1
+	if 0 in fingers.values(): pending|=1
+	if "--smoke" in args:
+		move=game.players[me].p.direction_to(Battle.SIZE/2)
+		aim=move
+		pending=7
+	if not multiplayer.is_server():
+		if pending&6:
+			ability.rpc_id(1,move.limit_length(),aim,pending)
+		else:
+			submit.rpc_id(1,move.limit_length(),aim,pending)
+		pending=0
+		return
+	inputs[0]=[move.limit_length(),aim,pending]
+	pending=0
+	for i in range(1,6):
+		stale[i]+=dt
+		if stale[i]>0.25: inputs[i]=[Vector2.ZERO,Vector2.ZERO,0]
+	game.tick(dt,inputs)
+	play_events()
+	for i in range(1,6): inputs[i][2]=0
+	if frame%2==0 or game.left<=0:
+		for id in slots:
+			if id==1: continue
+			var i=slots[id]
+			if "--smoke" in args and frame%60==0: print("sync ",frame," ",i," ",game.players[i].p," ",game.players[i].cd)
+			if game.left<=0: result.rpc_id(id,frame,packet_for(i))
+			else: receive.rpc_id(id,frame,packet_for(i))
+	if game.left<=0: finish()
+
+
+
+func host_left():
+	if mode!="end":
+		leave("房主已离开")
+
+
+
+@rpc("any_peer","call_remote","reliable")
+func ability(move:Vector2,aim:Vector2,mask:int):
+	submit(move,aim,mask)
+
+# Six bytes per visible shot. Only the host simulates collision and lifetime.
+func packet_for(i):
+	var data=game.snapshot(i)
+	# Compact visible combatants into a fixed field order.
+	for p in data[1].size():
+		var a=data[1][p]
+		data[1][p]=NET_FIELDS.map(func(key):return a.get(key))
+	var buf=PackedByteArray()
+	buf.resize(data[2].size()*6)
+	var offset=0
+	for s in data[2]:
+		buf.encode_u16(offset,roundi(s[0].x))
+		buf.encode_u16(offset+2,roundi(s[0].y))
+		buf[offset+4]=roundi((s[1].angle()+PI)*255/TAU)
+		buf[offset+5]=s[2]*4+s[3]
+		offset+=6
+	data[2]=buf
+	return var_to_bytes(data).compress(FileAccess.COMPRESSION_DEFLATE)
+
+func unpack_shots(buf:PackedByteArray):
+	var shots=[]
+	for i in range(0,buf.size(),6):
+		var p=Vector2(buf.decode_u16(i),buf.decode_u16(i+2))
+		var dir=Vector2.RIGHT.rotated(buf[i+4]*TAU/255-PI)
+		shots.append([p,dir,buf[i+5]>>2,buf[i+5]&3])
+	return shots
+
+
+const NET_FIELDS=Battle.PUBLIC+Battle.FULL+["cd","energy","charges","info","blind","mist","bug","lag","slow","weaken"]
