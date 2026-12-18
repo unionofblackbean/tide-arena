@@ -343,6 +343,7 @@ func sync(view):
 	var t=view.clock
 	var me=view.me
 	var a=game.players[me]
+	cam.size=(1280/1.12)*view.warm_zoom()
 	cam.position=at(view.camera())+cam.basis.z*2100
 	var actors=PackedVector2Array()
 	for b in game.players:
@@ -350,6 +351,9 @@ func sync(view):
 		actors.append(b.p if seen else Vector2(-600,-600))
 		if not seen: continue
 		var p=view.hero_pos(b)
+		if b.get("dummy",false):
+			target_post(b,p,t)
+			continue
 		var c=team_color(b.id,me)
 		var hiding=game.hidden(b)
 		disk(p+Vector2(12,5),33,"160e2e",2.3,.52)
@@ -437,6 +441,27 @@ func sync(view):
 			for j in 6:
 				push("c",at(f[0]+Vector2.RIGHT.rotated(j*TAU/6)*r,11+20*sin(PI*f[1]/f[4])),Vector3(9,19,9),c,Vector3(.4,j,0))
 	flush()
+
+# 训练场木桩与移动靶：不渲染角色模型，改用带靶心的木质立柱。
+func target_post(b,p,t):
+	var hurt=b.hit>.07
+	var body="fff8de" if hurt else ("c98f43" if b.kind==1 else "9d6fd0")
+	var band="ffd166" if b.kind==1 else "6fe9ff"
+	disk(p+Vector2(13,8),38,"160e2e",2.2,.48)
+	push("d",at(p,4),Vector3(66,10,66),"4c3427")
+	push("d",at(p,12),Vector3(50,14,50),"63708f")
+	push("d",at(p,58),Vector3(22,96,22),body)
+	# 竖向靶板只做背板与边框，靶心圆环由 UI 层按屏幕坐标绘制，保证任何镜头下都清晰。
+	push("b",at(p,84),Vector3(58,58,6),body)
+	push("b",at(p,84),Vector3(64,64,3),"3b2a1c")
+	for k in [-1,1]:
+		push("b",at(p+Vector2(k*31,2),84),Vector3(5,58,7),band)
+	push("c",at(p,124),Vector3(15,12,15),band)
+	if b.hit>0: ring(p,44,"fff8de",8,clampf(b.hit/0.13,.2,.9))
+	if b.kind==2:
+		for j in 3:
+			push("s",at(p+Vector2.RIGHT.rotated(t*2+j*TAU/3)*48,12),Vector3.ONE*7,band,Vector3.ZERO,.7)
+		push("r",at(p,6),Vector3(52,52,52),band,Vector3.ZERO,.5)
 
 func area(p,r,c,t):
 	disk(p,r,c,3,.18)

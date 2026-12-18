@@ -1,7 +1,7 @@
 extends RefCounted
 const FACES=[preload("res://art/hero17.png"),preload("res://art/hero18.png")]
-## 00 号奶龙改用本地实机渲染的全身立绘（空手），不再沿用奶蛙的图集拼装。
-const NAILONG=preload("res://art/nailong.png")
+## 00 号潮团沿用实机渲染的透明全身立绘（空手），与 3D 模型的材质一致。
+const CHAOTUAN=preload("res://art/chaotuan.png")
 const DUO=[preload("res://art/duo0.svg"),preload("res://art/duo1.svg"),preload("res://art/duo2.svg"),preload("res://art/duo3.svg"),preload("res://art/duo4.svg"),preload("res://art/duo5.svg")]
 ## Modular art rig. Only the previous character's id, CanvasItem and transform are
 ## reused between parts. Source pixels and anchors live in the packed atlas index.
@@ -24,6 +24,54 @@ func _part(idx:int,at:Vector2,rot:float=0.0,zoom:float=1.0,color:Color=Color.WHI
 	_canvas.draw_set_transform(_root+at.rotated(_roll)*flip*_factor,(rot+_roll)*_dir,flip*zoom*_factor/3.0)
 	_canvas.draw_texture_rect_region(SHEET,Rect2(r[4],r[5],r[2],r[3]),Rect2(r[0],r[1],r[2],r[3]),color)
 
+var _bounds={}
+
+# 立绘透明内容边界（0..1 归一化），用于把角色等比放进卡片图片区。
+func content(id:int)->Rect2:
+	if _bounds.has(id): return _bounds[id]
+	var rect=Rect2(0,0,1,1)
+	var tex:Texture2D=CHAOTUAN if id==0 else (FACES[id-17] if id>=17 else null)
+	if tex:
+		var img=tex.get_image()
+		if img and img.get_width()>0 and img.get_height()>0:
+			if img.is_compressed(): img.decompress()
+			var used=img.get_used_rect()
+			if used.size.x>0 and used.size.y>0:
+				rect=Rect2(Vector2(used.position)/Vector2(img.get_width(),img.get_height()),Vector2(used.size)/Vector2(img.get_width(),img.get_height()))
+	_bounds[id]=rect
+	return rect
+
+func draw_fit(canvas:CanvasItem,tex:Texture2D,region:Rect2,area:Rect2,offset=0.0):
+	var k=minf(area.size.x/region.size.x,area.size.y/region.size.y)
+	var size=region.size*k
+	var pos=Vector2(area.position.x+(area.size.x-size.x)*.5,area.position.y+area.size.y-size.y+offset)
+	canvas.draw_texture_rect_region(tex,Rect2(pos,size),region)
+
+# 选角卡独立图片区：按透明内容等比缩放居中，不再按固定像素高度溢出卡框。
+func draw_card(canvas:CanvasItem,id:int,area:Rect2,t:float):
+	var pad=3.0
+	var box=Rect2(area.position+Vector2(pad,pad),area.size-Vector2(pad*2,pad*2))
+	if id==0 or id>=17:
+		var tex=CHAOTUAN if id==0 else FACES[id-17]
+		var u=content(id)
+		var full=Vector2(tex.get_width(),tex.get_height())
+		# 潮团立绘偏高：图片区内再留一圈内边距，头尾都不贴卡片上沿或姓名条，四周完整留白。
+		var inner=box.grow(-5.0) if id==0 else box
+		draw_fit(canvas,tex,Rect2(u.position*full,u.size*full),inner,sin(t*3)*1.1)
+		return
+	var s=minf(box.size.y/88.0,box.size.x/98.0)
+	draw_hero(canvas,id,Vector2(box.position.x+box.size.x*.5,box.position.y+box.size.y-1),s,Vector2.RIGHT,0,t)
+
+# 记分板等小圆形头像位。
+func draw_avatar(canvas:CanvasItem,id:int,center:Vector2,size:float):
+	if id==0 or id>=17:
+		var tex=CHAOTUAN if id==0 else FACES[id-17]
+		var u=content(id)
+		var full=Vector2(tex.get_width(),tex.get_height())
+		draw_fit(canvas,tex,Rect2(u.position*full,u.size*full),Rect2(center-Vector2.ONE*size*.5,Vector2.ONE*size))
+		return
+	draw_hero(canvas,id,center+Vector2(0,size*.34),size/92.0,Vector2.RIGHT,0,0)
+
 func draw_icon(canvas:CanvasItem,id:int,skill:int,center:Vector2,size:float):
 	if id>=17:
 		canvas.draw_texture_rect(DUO[(id-17)*3+skill],Rect2(center-Vector2.ONE*size/2,Vector2.ONE*size),false)
@@ -36,7 +84,7 @@ func draw_hero(canvas:CanvasItem,id:int,pos:Vector2,scale:float,aim:Vector2,anim
 	if id==0:
 		# 空手静态立绘：待机、行走与选角卡片一致，出招时道具由 3D 侧表现。
 		var size=132.0*scale
-		canvas.draw_texture_rect(NAILONG,Rect2(pos-Vector2(size*.5,size*.97+sin(t*3)*1.2),Vector2.ONE*size),false)
+		canvas.draw_texture_rect(CHAOTUAN,Rect2(pos-Vector2(size*.5,size*.97+sin(t*3)*1.2),Vector2.ONE*size),false)
 		return
 	if id>=17:
 		var size=116.0*scale

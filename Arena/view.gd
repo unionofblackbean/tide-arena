@@ -21,6 +21,23 @@ var won_time=0.0
 
 var showroom:SubViewport
 var model
+# 开场阶段：先暗场揭开场景，再 3/2/1 各一秒，最后一并「开战」。warm_e<0 表示没有开场。
+const WARM_TOTAL=4.1
+const WARM_FIGHT=3.65
+var warm_e=-1.0
+var board=false
+var training=null
+var exit_button=null
+func warming():
+	return mode=="play" and warm_e>=0 and warm_e<WARM_FIGHT
+
+func live():
+	return mode=="play" and (warm_e<0 or warm_e>=WARM_FIGHT)
+
+func warm_zoom():
+	if warm_e<0: return 1.0
+	return lerpf(1.55,1.0,smoothstep(0.0,0.95,minf(warm_e,WARM_FIGHT)))
+
 func showcase():
 	if DisplayServer.get_name()=="headless": return
 	if mode not in ["menu","pick","end"]:
@@ -53,14 +70,14 @@ func portrait(x,y,w):
 func _process(dt):
 	clock+=dt
 	showcase()
-	if mode=="play":
+	if mode in ["play","training"]:
 		for b in game.players:
 			if b.dead!=0:
 				visual.erase(b.id)
 				continue
 			var prev=visual.get(b.id,b.p)
 			visual[b.id]=b.p if multiplayer.is_server() or prev.distance_to(b.p)>55 else prev.lerp(b.p,1-exp(-dt*37))
-	if mode=="play" and DisplayServer.get_name()!="headless":
+	if mode in ["play","training"] and DisplayServer.get_name()!="headless":
 		if world==null:
 			world=preload("res://field.gd").new()
 			add_child(world)
@@ -68,6 +85,7 @@ func _process(dt):
 		world.sync(self)
 	elif world!=null: world.visible=false
 	if mode=="end": won_time+=dt
+	if exit_button: exit_button.visible=mode=="play" and not warming() and not board
 	queue_redraw()
 
 func box(x,y,w,h,c,r=12):
@@ -101,6 +119,10 @@ var visual={}
 func cell(i):
 	return Vector2(39+i%5*156,106+floori(i/5.0)*131)
 
+# 每张卡独立图片区：描边 3、姓名条 33，图片区只占上方剩余空间。
+func card_area(p):
+	return Rect2(p.x+4,p.y+3,138,82)
+
 func picker():
 	txt("选择出战角色",192,68,35)
 	txt("%d  /  全员开放"%R.DATA.size(),594,65,23,MINT)
@@ -111,7 +133,7 @@ func picker():
 		box(p.x-3,p.y-3,152,126,GOLD if active else Color("09224a"),18)
 		box(p.x,p.y,146,120,c.darkened(0.38),16)
 		box(p.x,p.y+87,146,33,GOLD if active else INK,12)
-		art.draw_hero(self,i,p+Vector2(73,83),.91,Vector2.RIGHT,0,clock+i)
+		art.draw_card(self,i,card_area(p),clock+i)
 		txt("壮壮妈" if i==10 else R.DATA[i][0],p.x,p.y+111,18,INK if active else Color.WHITE,146)
 	var h=R.DATA[chosen]
 	box(835,22,400,682,INK,30)
@@ -141,7 +163,13 @@ func backdrop():
 
 func _draw():
 	if mode=="play":
+		arena(warming())
+		warm_overlay()
+		if board: scoreboard()
+		return
+	if mode=="training":
 		arena()
+		if board: scoreboard()
 		return
 	backdrop()
 	if mode=="pick":
@@ -201,7 +229,8 @@ func ambience(a):
 func screen(p):
 	return CENTER+(p-camera())*SCALE_MAP
 
-func arena():
+func arena(quiet=false):
+	if quiet: return
 	var a=game.players[me]
 	if a.dead<=0:
 		if a.hero==18 and not touch:
@@ -217,7 +246,8 @@ func arena():
 		var base=screen(hero_pos(b))
 		if not Rect2(-32,-10,1344,836).has_point(base): continue
 		var c=tint(b.id)
-		var pos=Vector2(clampf(base.x,57,1223),maxf(51,base.y-92))
+		var pos=Vector2(clampf(base.x,57,1223),maxf(51,base.y-(150 if b.get("dummy",false) else 92)))
+		if b.get("dummy",false): target_face(b,base)
 		if base.y<80: continue
 		if pos.y<120: pos=Vector2(pos.x,base.y+75)
 		for other in markers:
@@ -225,6 +255,7 @@ func arena():
 				pos.y=other.y-58 if other.y>177 else other.y+58
 		markers.append(pos)
 		var label=R.DATA[b.hero][0] if b.hero!=10 else "壮壮妈"
+		if b.get("dummy",false): label="木桩" if b.kind==1 else "移动靶"
 		if b.id==me: label="我  "+label
 		if game.hidden(b): label="隐  "+label
 		if b.rooted>0: label="定身"
@@ -238,10 +269,25 @@ func arena():
 		if b.id==me:
 			poly([pos+Vector2(-8,21),pos+Vector2(8,21),pos+Vector2(0,30)],c)
 	ambience(a)
-	hud(a)
+	if mode=="training":
+		training_hud(a)
+	else:
+		hud(a)
 
 func tag(b):
 	return ("AI " if b.bot else "P ")+str(b.id+1)
+
+# 训练靶心：按屏幕坐标叠在 3D 靶板上，移动靶带呼吸光圈。
+func target_face(b,base):
+	var band=Color("ffd166") if b.kind==1 else Color("6fe9ff")
+	var o=base+Vector2(0,-70)
+	draw_circle(o,27,Color("241a33"))
+	draw_circle(o,24,band)
+	draw_circle(o,16,Color("fff3cf"))
+	draw_circle(o,8,Color("ff6a76"))
+	if b.kind==2:
+		draw_arc(o,31+2*sin(won_time*4),0,TAU,28,Color(band,0.55),3,true)
+	if b.hit>0.07: draw_circle(o,24,Color(1,1,1,0.45))
 
 func hud(a):
 	box(544,18,192,64,INK,24)
@@ -259,7 +305,11 @@ func hud(a):
 			var px=50+j*76 if not team else 933+j*76
 			disc(px,47,29,INK)
 			disc(px,47,26,tint(b.id).darkened(.32))
-			art.draw_hero(self,b.hero,Vector2(px,70),.55,Vector2.RIGHT,0,0)
+			# 立绘头像（00 潮团、17/18）按圆形头像区域等比内缩；图集角色沿用原比例。
+			if b.hero==0 or b.hero>=17:
+				art.draw_avatar(self,b.hero,Vector2(px,47),42)
+			else:
+				art.draw_hero(self,b.hero,Vector2(px,70),.55,Vector2.RIGHT,0,0)
 			if b.dead>0: disc(px,47,26,Color("1a142bbf"))
 			outline(str(b.k),Vector2(px+21,72),16,Color.WHITE)
 	if touch:
@@ -269,6 +319,19 @@ func hud(a):
 	else:
 		box(24,635,342,61,INK)
 		txt("W A S D   移动    /    鼠标瞄准",42,674,20)
+		txt("TAB   记分板",42,700,15,Color("9fb9e6"))
+	pads(a)
+	var state="眩晕" if a.stun>0 else ("减速" if a.slow>0 else ("幽灵" if a.ghost>0 else ""))
+	var details=state+"  "+a.info
+	if a.hero==15 and a.ghost>0: details+="  %.1f"%a.ghost
+	if a.ult>0 and a.hero not in [1,3]: details+="  大招 %.1f"%a.ult
+	box(457,648,366,48,INK)
+	txt("%d   %s"%[a.hp,details],457,680,18,MINT,366)
+	if a.dead>0:
+		box(461,300,358,97,INK)
+		txt("复活倒计时   "+str(ceili(a.dead)),461,360,34,GOLD,358)
+
+func pads(a):
 	for i in 3:
 		var p=PADS[i] if touch else Vector2(969+i*116,625)
 		var r=60 if touch else 50
@@ -287,15 +350,164 @@ func hud(a):
 			txt("%.1f"%a.cd[i] if a.cd[i]>0 else str(int(amount*100))+"%",p.x-r,p.y+8,23,Color.WHITE,r*2)
 		box(p.x-28,p.y+r-14,56,26,INK,8)
 		txt("被动" if a.hero==15 and i==1 else (["普攻","技能","大招"][i] if touch else ["左键","E","Q"][i]),p.x-28,p.y+r+6,16,Color.WHITE,56)
-	var state="眩晕" if a.stun>0 else ("减速" if a.slow>0 else ("幽灵" if a.ghost>0 else ""))
-	var details=state+"  "+a.info
-	if a.hero==15 and a.ghost>0: details+="  %.1f"%a.ghost
-	if a.ult>0 and a.hero not in [1,3]: details+="  大招 %.1f"%a.ult
+
+func training_hud(a):
+	box(20,18,318,64,INK,22)
+	txt("训练场",36,62,30,GOLD,150)
+	txt("累计 %d"%training.total,196,58,24,MINT,132)
+	box(20,90,236,42,INK,12)
+	txt("命中 %d   破防 %d"%[training.hits,training.broken],34,119,19,Color.WHITE,214)
+	if touch:
+		var base=origin if joystick>=0 else Vector2(157,561)
+		draw_circle(base,92,Color("13234888"))
+		draw_circle(base+stick*75,41,Color("ffffffe0"))
+	else:
+		box(24,672,346,36,INK)
+		txt("W A S D 移动 / 鼠标瞄准 / 左键普攻",40,697,17)
+	pads(a)
 	box(457,648,366,48,INK)
-	txt("%d   %s"%[a.hp,details],457,680,18,MINT,366)
-	if a.dead>0:
-		box(461,300,358,97,INK)
-		txt("复活倒计时   "+str(ceili(a.dead)),461,360,34,GOLD,358)
+	txt("%d   %s"%[a.hp,a.info],457,680,18,MINT,366)
+	# 可见伤害数字：普攻/E/Q 命中木桩时从靶子上方浮起。
+	for f in training.floats:
+		var pos=screen(f[0])
+		var age=f[2]
+		var alpha=clampf(1.6-age*1.5,0,1)
+		var rise=age*46
+		if f[3]=="break":
+			outline("破防",pos+Vector2(0,-18-rise),24,Color(1,0.95,0.6,alpha))
+			continue
+		var size=20+mini(12,int(f[1])/40)
+		outline(str(f[1]),pos+Vector2(0,-rise),size,Color(1,1,1,alpha))
+	if training.moving:
+		txt("移动靶：开",1060,60,18,MINT,200)
+	else:
+		txt("移动靶：关",1060,60,18,Color("9fb9e6"),200)
+
+func hero_pos_target(p):
+	return p
+
+func _frame(x,y,w,h,c,r=12,width=3):
+	var s=StyleBoxFlat.new()
+	s.bg_color=Color(0,0,0,0)
+	s.border_color=c
+	s.set_border_width_all(width)
+	s.set_corner_radius_all(r)
+	draw_style_box(s,Rect2(x,y,w,h))
+
+func fit(t,size,w):
+	var s=str(t)
+	if font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x<=w: return s
+	while s.length()>1 and font.get_string_size(s+"…",HORIZONTAL_ALIGNMENT_LEFT,-1,size).x>w:
+		s=s.substr(0,s.length()-1)
+	return s+"…"
+
+# 记分板面板区域：行数按实际参战者决定，主界面与关闭键都按同一块区域摆放。
+func board_rect():
+	var n=1
+	for team in 2:
+		var side=me%2 if team==0 else 1-me%2
+		var c=0
+		for j in 3:
+			var b=game.players[side+j*2]
+			if not b.get("dummy",false) and not b.get("parked",false): c+=1
+		n=maxi(n,c)
+	var h=120+n*66+104
+	return Rect2(190,round(360-h*.5),900,h)
+
+# 双队记分板：我方在左，敌方在右，每侧按房间席位顺序列出真实参战者（训练场木桩不计入）。
+func scoreboard():
+	var rows=[[],[]]
+	for team in 2:
+		var side=me%2 if team==0 else 1-me%2
+		for j in 3:
+			var b=game.players[side+j*2]
+			if not b.get("dummy",false) and not b.get("parked",false): rows[team].append(b)
+	var rect=board_rect()
+	var h=rect.size.y
+	var y0=rect.position.y
+	draw_rect(Rect2(0,0,1280,720),Color("04101fcc"))
+	box(190,y0,900,h,Color("0a1c3cf2"),30)
+	_frame(190,y0,900,h,Color("356ad0"),30,3)
+	txt("记分板",232,y0+48,34,GOLD)
+	if mode=="training":
+		txt("训练模式",700,y0+46,20,Color("a8c3ee"),266)
+	else:
+		var t=ceili(maxf(0,game.left))
+		txt("剩余  %02d:%02d"%[t/60,t%60],700,y0+46,20,Color("a8c3ee"),266)
+	for team in 2:
+		var side=me%2 if team==0 else 1-me%2
+		var x=214+team*452
+		var w=418
+		var c=Color("56dbff") if team==0 else Color("ff6577")
+		box(x+4,y0+66,w-8,52,Color(c.darkened(0.72),0.92),14)
+		_frame(x+4,y0+66,w-8,52,c.darkened(0.2),14,2)
+		var label="我方" if team==0 else "敌方"
+		var total=game.score(side)
+		if team==0:
+			txt(label,x+16,y0+101,22,c)
+			txt("队伍击杀",x+w-152,y0+99,17,Color("bcd4ff"),104)
+			txt(str(total),x+w-46,y0+105,28,Color.WHITE,40)
+		else:
+			txt(str(total),x+8,y0+105,28,Color.WHITE,40)
+			txt("队伍击杀",x+52,y0+99,17,Color("bcd4ff"),104)
+			txt(label,x+w-58,y0+101,22,c,58)
+		var cols=[x+196,x+248,x+300,x+352]
+		for j in 4:
+			# 表头独立一行放在 y0+148，首行高亮框从 y0+174 开始，中间保留明确间距。
+			txt(["击杀","死亡","助攻","伤害"][j],cols[j]-26,y0+148,17,Color("8fb3e6"),80)
+		for k in rows[team].size():
+			var b=rows[team][k]
+			var y=y0+200+k*66
+			var mine=b.id==me
+			if mine:
+				box(x+6,y-26,w-12,58,Color("1e4482"),12)
+				_frame(x+6,y-26,w-12,58,Color("52edcd"),12,2)
+			disc(x+32,y+2,22,INK)
+			disc(x+32,y+2,19,Color(R.TINT[b.hero]).darkened(.34))
+			art.draw_avatar(self,b.hero,Vector2(x+32,y+3),42)
+			if b.dead>0: disc(x+32,y+2,19,Color("1a142bbf"))
+			var name=fit(R.DATA[b.hero][0] if b.hero!=10 else "壮壮妈",20,112)
+			txt(("你  " if mine else "")+name,x+62,y+8,20,Color("7dffb1") if mine else Color.WHITE,132)
+			txt(tag(b),x+62,y+26,14,Color("93b4e6"),80)
+			var values=[b.k,b.d,b.a,b.damage]
+			for j in 4:
+				txt(str(values[j]),cols[j]-26,y+7,22,Color.WHITE,80)
+	txt("VS",632,y0+101,19,GOLD,36)
+	txt("TAB / 顶部比分  开关      ESC 关闭",232,y0+h-26,17,Color("8fb3e6"),600)
+
+func warm_overlay():
+	if warm_e<0 or warm_e>=WARM_TOTAL: return
+	var e=warm_e
+	var fade=clampf(1.0-e/0.65,0.0,1.0)
+	if fade>0.01:
+		draw_rect(Rect2(0,0,1280,720),Color(0.02,0.04,0.09,0.94*fade))
+	# 上下黑边：随暗场淡入，倒计时结束即收回。
+	var bars=clampf(1.4-e*2.2,0.0,1.0) if e<WARM_FIGHT else 0.0
+	if bars>0.01:
+		draw_rect(Rect2(0,0,1280,52*bars),Color(0.01,0.02,0.05,0.92*bars))
+		draw_rect(Rect2(0,720-52*bars,1280,52*bars),Color(0.01,0.02,0.05,0.92*bars))
+	if e<1.2:
+		var a=clampf(1.0-absf(e-0.58)/0.58,0.0,1.0)
+		txt("暮 潮 港",340,352,58,Color(1,1,1,a),600)
+		txt("T I D E   H A R B O R",440,390,17,Color(0.62,0.88,1.0,a),400)
+	if e>=0.65 and e<3.65:
+		var idx=int(e-0.65)
+		var frac=(e-0.65)-idx
+		var n=3-idx
+		var pop=1.0+0.22*maxf(0.0,0.22-frac)/0.22
+		var a=clampf(frac/0.1,0,1)
+		draw_circle(Vector2(640,340),84+frac*64,Color(0.24,0.62,0.92,0.16*(1-frac)))
+		draw_arc(Vector2(640,340),84+frac*20,-PI/2,TAU*clampf(frac,0,1)-PI/2,48,Color(MINT,0.5*(1-frac)),5,true)
+		txt(str(n),340,380,int(124*pop),GOLD,600)
+		var hint=["潮水正在退去","双方在三秒后交火","准备开战"][idx]
+		txt(hint,440,596,21,Color(0.78,0.92,1.0,clampf(frac/0.25,0,1)),400)
+	elif e>=3.65:
+		var a=clampf((e-3.65)/0.08,0,1)
+		var k=clampf((WARM_TOTAL-e)/0.2,0,1)
+		draw_rect(Rect2(0,100,1280,100),Color(0.01,0.03,0.07,0.9*a))
+		draw_rect(Rect2(0,100,1280,3),Color(0.99,0.83,0.35,0.9*a))
+		draw_rect(Rect2(0,197,1280,3),Color(0.99,0.83,0.35,0.9*a))
+		txt("开 战",390,172,62,Color(1,0.87,0.34,a*k+0.15*(1-k)),500)
 
 func results():
 	var order=game.ranking()

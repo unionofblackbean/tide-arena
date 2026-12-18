@@ -1,4 +1,4 @@
-"""Parametric sculpting for Tide fighters 01-03. The current 00 uses 00/build_nailong.py."""
+"""Parametric sculpting for Tide fighters 01-03. The current 00 uses 00/build_chaotuan.py."""
 import bpy, bmesh, sys, json, math
 from math import pi,cos,sin,sqrt
 from mathutils import Vector as V, Matrix

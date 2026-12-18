@@ -19,6 +19,9 @@ var args=OS.get_cmdline_user_args()
 var panel=Control.new()
 var address
 var notice
+var board_button=null
+var warm_beat=-1
+var warm_send=0.0
 
 var error_text=""
 var last_frame=-1
@@ -58,6 +61,7 @@ func _ready():
 	if "--join" in args: join_room()
 	if "--touch" in args: touch=true
 	if "--play" in args: start()
+	if "--train" in args: start_training()
 	if "--demo" in args:
 		chosen=13
 		start()
@@ -70,6 +74,7 @@ func _ready():
 			game.players[1].p=Vector2(1100,800)
 			for b in game.players: b.bot=false
 		if "--results" in args: finish()
+	if "--nowarm" in args: warm_e=-1
 	if "--capture" in args and OS.has_feature("editor"): capture()
 
 func _notification(what):
@@ -91,6 +96,7 @@ func clear_panel():
 	for c in panel.get_children():
 		panel.remove_child(c)
 		c.queue_free()
+	board_button=null
 	fingers.clear()
 	stick=Vector2.ZERO
 	joystick=-1
@@ -119,20 +125,25 @@ func button(title,x,y,w,h,tint,action):
 func menu():
 	clear_panel()
 	mode="menu"
+	warm_e=-1
+	warm_beat=-1
+	board=false
+	training=null
 	sound.music("menu")
 	audio_button()
-	button("快速试玩   ▶",735,270,384,75,GOLD,select_screen.bind(0))
-	button("创建房间",735,362,384,65,MINT,select_screen.bind(1))
+	button("快速试玩   ▶",735,246,384,70,GOLD,select_screen.bind(0))
+	button("训练场",735,328,384,64,MINT,select_screen.bind(3))
+	button("创建房间",735,404,384,58,BLUE,select_screen.bind(1))
 	address=LineEdit.new()
-	address.position=Vector2(735,446)
-	address.size=Vector2(233,60)
+	address.position=Vector2(735,474)
+	address.size=Vector2(233,56)
 	address.text=server_ip
 	address.placeholder_text="输入房主 IP"
 	address.virtual_keyboard_type=LineEdit.KEYBOARD_TYPE_DEFAULT
 	panel.add_child(address)
-	button("加入",982,446,137,60,BLUE,select_screen.bind(2))
+	button("加入",982,474,137,56,BLUE,select_screen.bind(2))
 	notice=Label.new()
-	notice.position=Vector2(735,532)
+	notice.position=Vector2(735,548)
 	notice.text=error_text
 	notice.add_theme_font_size_override("font_size",18)
 	panel.add_child(notice)
@@ -169,7 +180,7 @@ func select_screen(path):
 		b.size=Vector2(370,78)
 		b.pressed.connect(preview.bind(i))
 		panel.add_child(b)
-	button(["开始试玩","创建房间","加入房间"][route],861,613,348,69,GOLD,confirm_pick)
+	button(["开始试玩","创建房间","加入房间","进入训练场"][route],861,613,348,69,GOLD,confirm_pick)
 	select_hero(chosen)
 
 func select_hero(id):
@@ -188,6 +199,7 @@ func preview(i):
 func confirm_pick():
 	if route==0: start()
 	elif route==1: host()
+	elif route==3: start_training()
 	else: join_room()
 
 func leave(reason=""):
@@ -200,6 +212,8 @@ func leave(reason=""):
 	me=0
 	last_frame=-1
 	error_text=reason
+	warm_e=-1
+	training=null
 	menu()
 
 func host():
@@ -251,13 +265,14 @@ func register(hero:int):
 			if mode=="play":
 				var old=game.players[i]
 				var fresh=game.dict_player(i,hero)
-				for k in ["k","d","damage","p"]: fresh[k]=old[k]
+				for k in ["k","d","a","damage","p"]: fresh[k]=old[k]
 				game.players[i]=fresh
 				game.init_hero(fresh)
 				game.objects=game.objects.filter(func(o):return o.id!=i)
 				game.shots=game.shots.filter(func(s):return s[2]!=i)
 				game.players[i].bot=false
-				begin.rpc_id(id,i,game.players.map(func(p):return p.hero))
+				# 迟到玩家：房主还在开场则按剩余进度对齐倒计时；已开打则不重播开场，直接进入实战。
+				begin.rpc_id(id,i,game.players.map(func(p):return p.hero),warming())
 			return
 
 @rpc("authority","call_remote","reliable")
@@ -285,11 +300,128 @@ func start():
 	if "--smoke" in args: game.left=8
 	for id in slots:
 		game.players[slots[id]].bot=false
-		if id!=1: begin.rpc_id(id,slots[id],ids)
-	begin(0,ids)
+		if id!=1: begin.rpc_id(id,slots[id],ids,true)
+	begin(0,ids,true)
+
+const Training=preload("res://training.gd")
+
+# 独立训练场：单人本地，走自己的入口与规则，不占用实战倒计时，也不写入任何对局数据。
+func start_training():
+	clear_panel()
+	training=Training.new()
+	training.setup(chosen)
+	game=training
+	mode="training"
+	me=0
+	warm_e=-1
+	board=false
+	frame=0
+	visual.clear()
+	heard=[]
+	for seat in 6: heard.append([0,0,0])
+	previous_kills=0
+	previous_energy=0
+	inputs[0]=[Vector2.ZERO,Vector2.ZERO,0]
+	sound.music("play")
+	sound.play(chosen,"spawn")
+	button("重置训练",20,150,182,48,MINT,func(): training.reset())
+	button("技能就绪",20,206,182,48,GOLD,func(): training.ready_skills())
+	button("移动靶  开/关",20,262,182,48,BLUE,func(): training.toggle_movers())
+	button("换角色",1090,18,170,50,BLUE,reopen_pick)
+	button("退出",1090,76,170,50,INK,leave)
+
+func reopen_pick():
+	training=null
+	mode="pick"
+	route=3
+	select_screen(3)
+
+# 鼠标悬停在界面按钮上时，左键点击只作用于按钮，不算战斗输入。
+func over_button():
+	return get_viewport().gui_get_hovered_control()!=null
+
+func open_board():
+	if board or mode not in ["play","training"]: return
+	board=true
+	stick=Vector2.ZERO
+	pending=0
+	joystick=-1
+	fingers.clear()
+	# 面板期间隔离下层 GUI：原有按钮全部隐藏并禁用，只保留记分板自己的关闭键。
+	for c in panel.get_children():
+		if c is BaseButton and not c.has_meta("board_hidden"):
+			c.set_meta("board_hidden",c.visible)
+			c.visible=false
+			c.disabled=true
+	if board_button==null:
+		var r=board_rect()
+		board_button=button("✕",r.end.x-90,r.position.y+14,72,62,INK,close_board)
+		board_button.add_theme_font_size_override("font_size",30)
+
+func close_board():
+	if not board and board_button==null: return
+	board=false
+	if board_button:
+		panel.remove_child(board_button)
+		board_button.queue_free()
+		board_button=null
+	# 收起面板后恢复下层的按钮（退出键的显隐仍由 _process 按状态接管）。
+	for c in panel.get_children():
+		if c.has_meta("board_hidden"):
+			c.visible=c.get_meta("board_hidden")
+			c.disabled=false
+			c.remove_meta("board_hidden")
+	stick=Vector2.ZERO
+	pending=0
+	joystick=-1
+	fingers.clear()
+
+func toggle_board():
+	if board: close_board()
+	else: open_board()
+
+func warm_tick(dt):
+	var was=warm_e
+	# 房主按自己的时钟推进开场；客户端 3/2/1 按本地时钟播放，但停在开战线前等房主的可靠开战信号 go()。
+	if multiplayer.is_server() or warm_e<WARM_FIGHT-0.12 or warm_e>=WARM_FIGHT:
+		warm_e+=dt
+	if was<WARM_FIGHT and warm_e>=WARM_FIGHT and multiplayer.is_server():
+		go.rpc()
+	# 只在真正的倒计时阶段清零本地输入；开战后 warm_e 还要走完 0.65 秒的淡出尾巴，这期间不能再吞按键。
+	if warm_e<WARM_FIGHT:
+		pending=0
+		stick=Vector2.ZERO
+		if joystick>=0: joystick=-1
+		fingers.clear()
+	if warm_e<WARM_FIGHT and warm_e>=0.65:
+		var beat=3-int(minf(2.99,warm_e-0.65))
+		if beat!=warm_beat:
+			warm_beat=beat
+			sound.play(chosen,"ui")
+	elif warm_e>=WARM_FIGHT and warm_beat!=-9:
+		warm_beat=-9
+		sound.play(chosen,"spawn")
+	if multiplayer.is_server():
+		warm_send-=dt
+		if warm_send<=0.0:
+			warm_send=0.18
+			stage.rpc(roundi(warm_e*100))
+	if warm_e>=WARM_TOTAL: warm_e=-1.0
+
+# 房主下发开场阶段，客户端据此对齐同一个倒计时进度（不越过开战线）。
+@rpc("authority","call_remote","unreliable_ordered")
+func stage(centi:int):
+	if mode!="play" or warm_e<0 or warm_e>=WARM_FIGHT: return
+	warm_e=maxf(warm_e,minf(centi*0.01,WARM_FIGHT-0.12))
+
+# 房主真正解除开场（可以出招）那一刻下发的可靠开战信号，客户端据此对齐到同一开战时刻。
+@rpc("authority","call_remote","reliable")
+func go():
+	if mode!="play" or warm_e<0 or warm_e>=WARM_FIGHT: return
+	warm_e=WARM_FIGHT
 
 @rpc("authority","call_remote","reliable")
-func begin(i:int,ids:Array):
+func begin(i:int,ids:Array,warm:bool):
 	if i!=0: game=Battle.new(ids)
 	sound.music("play")
 	sound.play(ids[i],"spawn")
@@ -304,12 +436,20 @@ func begin(i:int,ids:Array):
 	mode="play"
 	frame=0
 	won_time=0
-	button("退出",1154,22,102,48,INK,leave)
+	# 开场阶段：暗场淡入 + 暮潮港 + 3/2/1，零秒才开打；已开局后才加入的玩家 (warm=false) 直接进入实战，不重播开场。
+	warm_e=0.0 if warm else -1.0
+	warm_beat=-1
+	warm_send=0.0
+	board=false
+	for k in 6: inputs[k]=[Vector2.ZERO,Vector2.ZERO,0]
+	exit_button=button("退出",1154,22,102,48,INK,leave)
 
 @rpc("any_peer","call_remote","unreliable_ordered")
 func submit(move:Vector2,aim:Vector2,mask:int):
 	var id=multiplayer.get_remote_sender_id()
 	if not multiplayer.is_server() or not slots.has(id) or mode!="play": return
+	# 开场阶段房主不接受任何操作，提前按下的键不会在开战时结算。
+	if warming(): return
 	if not move.is_finite() or not aim.is_finite() or move.length()>1.01 or aim.length()>1.01: return
 	var i=slots[id]
 	inputs[i]=[move,aim,(mask&7)|inputs[i][2]]
@@ -341,7 +481,9 @@ func result(n:int,data:PackedByteArray):
 	receive(n,data)
 
 func finish():
+	close_board()
 	mode="end"
+	warm_e=-1
 	sound.music("end")
 	sound.play(mvp().hero,"win")
 	if multiplayer.is_server() and multiplayer.multiplayer_peer is ENetMultiplayerPeer:
@@ -354,12 +496,26 @@ func finish():
 		get_tree().create_timer(1).timeout.connect(shutdown)
 
 func _input(e):
-	if e.is_action_pressed("back") and mode!="menu":
-		leave()
+	# Tab 只在按下时切换一次，长按产生的重复事件忽略。
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_TAB:
+		toggle_board()
+		get_viewport().set_input_as_handled()
 		return
-	if mode!="play": return
+	if e.is_action_pressed("back") and mode!="menu":
+		if board: close_board()
+		else: leave()
+		return
+	if mode not in ["play","training"]: return
 	if e is InputEventScreenTouch:
 		touch=true
+		# 手机点顶部比分：复开/收起同一个记分板，面板打开时也保留这个切换入口。
+		if e.pressed and mode=="play" and not warming():
+			if Rect2(396,14,146,72).has_point(e.position) or Rect2(738,14,146,72).has_point(e.position):
+				toggle_board()
+				return
+	# 记分板显示期间只拦截自己的战斗输入，对局与其他人继续。
+	if board: return
+	if e is InputEventScreenTouch:
 		if e.pressed:
 			if e.position.x<600 and joystick<0:
 				joystick=e.index
@@ -376,7 +532,9 @@ func _input(e):
 				stick=Vector2.ZERO
 	if e is InputEventScreenDrag and e.index==joystick:
 		stick=((e.position-origin)/75).limit_length()
-	if not touch and e.is_action_pressed("attack"): pending|=1
+	# 训练场与实战共用真实键盘/鼠标/触控输入；只有实战开场倒计时期间不接受任何动作。
+	if warming(): return
+	if not touch and e.is_action_pressed("attack") and not over_button(): pending|=1
 	if e.is_action_pressed("burst"): pending|=2
 	if e.is_action_pressed("nova"): pending|=4
 
@@ -417,19 +575,34 @@ func _physics_process(dt):
 	if mode=="lobby":
 		count=slots.size()
 		if "--smoke" in args and count==6: start()
+	if mode=="training":
+		train_step(dt)
+		return
 	if mode!="play": return
+	# 开场阶段：冻结移动、技能、机器人与对局时钟，只推进倒计时。
+	if warm_e>=0:
+		warm_tick(dt)
+		if warm_e>=0 and warm_e<WARM_FIGHT: return
 	frame+=1
-	var move=Input.get_vector("left","right","up","down")+stick
+	var move=Vector2.ZERO
 	var aim=Vector2.ZERO
-	if not touch:
-		aim=(get_global_mouse_position()-screen(game.players[me].p))/SCALE_MAP
-		aim=(aim/495.0).limit_length() if game.players[me].hero==18 else aim.normalized()
-		if Input.is_action_pressed("attack"): pending|=1
-	if 0 in fingers.values(): pending|=1
-	if "--smoke" in args:
-		move=game.players[me].p.direction_to(Battle.SIZE/2)
-		aim=move
-		pending=7
+	if board:
+		# 记分板打开：只清零自己的本地移动、攻击与触控拖动；房主模拟、对局计时和其他玩家照常继续。
+		stick=Vector2.ZERO
+		pending=0
+		joystick=-1
+		fingers.clear()
+	else:
+		move=Input.get_vector("left","right","up","down")+stick
+		if not touch:
+			aim=(get_global_mouse_position()-screen(game.players[me].p))/SCALE_MAP
+			aim=(aim/495.0).limit_length() if game.players[me].hero==18 else aim.normalized()
+			if Input.is_action_pressed("attack") and not over_button(): pending|=1
+		if 0 in fingers.values(): pending|=1
+		if "--smoke" in args:
+			move=game.players[me].p.direction_to(Battle.SIZE/2)
+			aim=move
+			pending=7
 	if not multiplayer.is_server():
 		if pending&6:
 			ability.rpc_id(1,move.limit_length(),aim,pending)
@@ -453,6 +626,31 @@ func _physics_process(dt):
 			if game.left<=0: result.rpc_id(id,frame,packet_for(i))
 			else: receive.rpc_id(id,frame,packet_for(i))
 	if game.left<=0: finish()
+
+# 训练场的单帧推进：只驱动本机玩家，靶子保持不动也不主动出招。
+func train_step(dt):
+	frame+=1
+	var a=game.players[me]
+	var move=Vector2.ZERO
+	var aim=Vector2.ZERO
+	if board:
+		# 记分板打开：本地移动、攻击与触控拖动每帧清零，靶子与冷却照常推进。
+		stick=Vector2.ZERO
+		pending=0
+		joystick=-1
+		fingers.clear()
+	else:
+		move=Input.get_vector("left","right","up","down")+stick
+		if not touch:
+			aim=(get_global_mouse_position()-screen(a.p))/SCALE_MAP
+			aim=(aim/495.0).limit_length() if a.hero==18 else aim.normalized()
+			if Input.is_action_pressed("attack") and not over_button(): pending|=1
+		if 0 in fingers.values(): pending|=1
+	inputs[0]=[move.limit_length(),aim,pending]
+	pending=0
+	for i in [1,3,5]: inputs[i]=[Vector2.ZERO,Vector2.ZERO,0]
+	game.tick(dt,inputs)
+	play_events()
 
 
 

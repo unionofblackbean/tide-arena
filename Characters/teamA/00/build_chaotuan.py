@@ -1,6 +1,6 @@
-"""Build the playable Nailong model, painted atlas and review renders in Blender.
+"""Build Chaotuan, a reef-dragon brawler, with an embedded painted atlas.
 
-blender --background --python Characters/teamA/00/build_nailong.py -- Build/Nailong
+blender --background --python Characters/teamA/00/build_chaotuan.py -- Build/Chaotuan
 """
 
 import argparse
@@ -18,20 +18,26 @@ from mathutils import Matrix, Vector
 SIZE = 1024
 PANEL = 512
 TILE = 128
-SKIN = "FFD044"
+SKIN = "36BDAA"
 PALETTE = {
     "skin": SKIN,
-    "spine": "CE9037",
-    "claw": "9B6136",
-    "glove": "F6A824",
-    "mitt": "FFDA63",
-    "cuff": "39C9A5",
-    "rim": "C98B28",
-    "egg": "FFF0AF",
-    "spot": "E9BC69",
+    "deep_teal": "196B7E",
+    "foam": "B9F2D7",
+    "coral": "FB816F",
+    "sash": "DC6255",
+    "strap": "973E49",
+    "gold": "FFBE57",
+    "claw": "63D8C1",
+    "boot": "243F61",
+    "glove": "257B94",
+    "mitt": "5BE1BC",
+    "cuff": "E49C4E",
+    "rim": "233A5F",
+    "egg": "AEF6DE",
+    "spot": "48C5B6",
 }
-# In the three-view reference, a 175 px standing height corresponds to 76 game units.
-FACE = (-21.0, 34.0, 42.0, 44.0)
+# Native game units and feet-on-floor origin, shared with the rigid part rig.
+FACE = (-25.0, 34.0, 50.0, 45.0)
 BELLY = (-25.0, 0.0, 50.0, 53.0)
 GEOMETRY_PARTS = {}
 
@@ -67,31 +73,39 @@ def paint_atlas(output):
         target[:] += (rgb(color) - target) * opacity[..., None]
 
     x, z = grid(FACE)
+    muzzle = oval(x, z, 0, 48.5, 15.0, 7.0, 0.19)
+    paint(head, "81DCBE", muzzle)
     for sign in (-1, 1):
-        eye_x = sign * 8.0
-        eye_z = 61.2
-        paint(head, "DB9E44", oval(x, z, eye_x, eye_z, 4.15, 4.45, 0.15) * 0.58)
-        paint(head, "FFF7D5", oval(x, z, eye_x, eye_z, 3.85, 4.14))
-        iris_x = eye_x + 0.35
-        paint(head, "184336", oval(x, z, iris_x, eye_z + 0.15, 3.34, 3.73, 0.06))
-        iris = oval(x, z, iris_x, eye_z + 0.15, 3.05, 3.46)
-        paint(head, "438B38", iris)
-        paint(head, "8EC543", iris * (1 - smooth(58.2, 62.9, z)))
-        paint(head, "142629", oval(x, z, iris_x + 0.15, eye_z + 0.47, 2.31, 2.72))
-        paint(head, "FFFDF3", oval(x, z, iris_x - 0.87, eye_z + 1.66, 0.91, 1.03))
-        paint(head, "DBF9CE", oval(x, z, iris_x + 1.16, eye_z - 1.26, 0.38, 0.43))
-        paint(head, "F7AA4D", oval(x, z, sign * 13.2, 54.0, 3.52, 1.42, 0.65) * 0.52)
+        eye_x = sign * 9.9
+        eye_z = 56.65
+        slope = (x - eye_x) * sign * 0.21
+        paint(head, "13536A", oval(x, z - slope, eye_x, eye_z, 6.0, 4.75))
+        paint(head, "FFF6D8", oval(x, z - slope, eye_x, eye_z - 0.12, 5.05, 3.78))
+        iris_x = eye_x - sign * 0.55
+        paint(head, "86523C", oval(x, z, iris_x, eye_z, 3.45, 3.75))
+        paint(head, "F8AA3D", oval(x, z, iris_x, eye_z - 0.22, 2.88, 3.19))
+        paint(head, "223352", oval(x, z, iris_x, eye_z + 0.12, 1.68, 2.47))
+        paint(head, "FFFDF3", oval(x, z, iris_x - 0.78, eye_z + 1.30, 0.84, 0.88))
+        paint(head, "146E79", oval(x, z - slope, eye_x - sign * 0.9, 62.9, 4.45, 0.86))
+        for j in range(3):
+            pigment = oval(x, z, sign * (13.1 + j * 1.55), 49.8 + j * 0.64, 0.52, 0.50)
+            paint(head, "1F8992", pigment)
+        paint(head, "226A76", oval(x, z, sign * 2.7, 50.6, 0.53, 0.38))
 
-    # The smile is a painted line, following the surface when the head rotates.
-    mouth_z = 51.9 + 0.11 * x * x + 0.05 * x
-    smile = (1 - smooth(2.1, 4.25, abs(x))) * (1 - smooth(0.15, 0.39, abs(z - mouth_z)))
-    paint(head, "9A4E24", smile)
+    mouth_z = 46.7 + 0.14 * x * x + 0.04 * x
+    smile = (1 - smooth(2.3, 4.3, abs(x))) * (1 - smooth(0.13, 0.41, abs(z - mouth_z)))
+    paint(head, "235A65", smile)
 
     x, z = grid(BELLY)
-    belly = oval(x, z, 0, 23.9, 13.3, 14.2, 0.07)
-    paint(body, "F6C568", belly)
-    paint(body, "FFF2B3", oval(x, z, 0, 24.7, 12.65, 13.35, 0.10))
-    paint(body, "FFF7C4", oval(x, z, 0, 27.15, 11.5, 9.55, 0.36) * 0.43)
+    guard = np.maximum(abs(x) / 13.4, abs(z - 27.5) / 14) + 0.30 * abs(x * (z - 27.5)) / 170
+    paint(body, "268E8B", 1 - smooth(0.87, 1.02, guard))
+    paint(body, "B5E9CC", 1 - smooth(0.75, 0.90, guard))
+    for height in (25.8, 30.2):
+        seam = 1 - smooth(0.15, 0.44, abs(z - height - 0.022 * x * x))
+        paint(body, "69BFB3", seam * (1 - smooth(0.74, 0.90, guard)))
+    crest = abs(x) / 5.0 + abs(z - 35.0) / 4.0
+    paint(body, "196E7E", 1 - smooth(0.82, 1.04, crest))
+    paint(body, "ECC577", 1 - smooth(0.59, 0.81, crest))
 
     for index, tint in enumerate(PALETTE.values()):
         row, column = divmod(index, 8)
@@ -99,10 +113,10 @@ def paint_atlas(output):
         v = PANEL + row * TILE
         pixels[v : v + TILE, u : u + TILE, :3] = rgb(tint)
 
-    image = bpy.data.images.new("Nailong_BaseColor", width=SIZE, height=SIZE, alpha=False)
+    image = bpy.data.images.new("Chaotuan_BaseColor", width=SIZE, height=SIZE, alpha=False)
     image.colorspace_settings.name = "sRGB"
     image.pixels.foreach_set(pixels.ravel())
-    image.filepath_raw = str(output / "Nailong_BaseColor.png")
+    image.filepath_raw = str(output / "Chaotuan_BaseColor.png")
     image.file_format = "PNG"
     image.save()
     image.pack()
@@ -110,7 +124,7 @@ def paint_atlas(output):
 
 
 def material(image):
-    mat = bpy.data.materials.new("Nailong painted color")
+    mat = bpy.data.materials.new("Chaotuan painted color")
     mat.use_nodes = True
     nodes = mat.node_tree.nodes
     shader = nodes.get("Principled BSDF")
@@ -177,7 +191,7 @@ def rounded_shell(group, paint, rings):
     GEOMETRY_PARTS.setdefault(group, []).append(obj)
 
 
-def profile(group, paint, sections, segments=36):
+def profile(group, paint, sections, segments=36, roundness=1.0):
     """Each section is height, horizontal radius, depth radius, x, forward."""
     rings = []
     for z, width, depth, x, forward in sections:
@@ -186,17 +200,19 @@ def profile(group, paint, sections, segments=36):
         else:
             rings.append(
                 [
-                    (x + width * math.cos(a), -forward - depth * math.sin(a), z)
+                    (x + width * math.copysign(abs(math.cos(a)) ** roundness, math.cos(a)),
+                     -forward - depth * math.copysign(abs(math.sin(a)) ** roundness, math.sin(a)),
+                     z)
                     for a in (math.tau * i / segments for i in range(segments))
                 ]
             )
     rounded_shell(group, paint, rings)
 
 
-def bulb(group, paint, center, radii, tilt=0.0, segments=20, bands=12):
+def bulb(group, paint, center, radii, tilt=0.0, segments=20, bands=12, yaw=0.0):
     """A rounded volume with an optional tilt in the Y/Z plane."""
     origin = Vector(center)
-    rotation = Matrix.Rotation(tilt, 3, "X")
+    rotation = Matrix.Rotation(yaw, 3, "Z") @ Matrix.Rotation(tilt, 3, "X")
     sections = []
     for row in range(bands + 1):
         latitude = math.pi * row / bands - math.pi / 2
@@ -217,56 +233,100 @@ def bulb(group, paint, center, radii, tilt=0.0, segments=20, bands=12):
 
 
 def make_actor():
-    # Reference front: nearly square rounded head, wider at the low cheeks.
+    # Flattened muzzle, swept crown and paired sail fins make a wide reef-dragon silhouette.
     profile(
-        "Head",
-        "face",
+        "Head", "face",
         [
-            (40.7, 0, 0, 0, 2.8),
-            (41.6, 8.4, 8.2, 0, 3.6),
-            (44, 14.9, 13.5, 0, 3.8),
-            (47.5, 17.6, 16.0, 0, 3.2),
-            (52.0, 18.8, 17.1, 0, 2.4),
-            (57.2, 18.9, 17.4, 0, 1.2),
-            (62.6, 18.35, 16.7, 0, 0.5),
-            (67.3, 16.6, 15.0, 0, 0),
-            (71.0, 13.4, 12.2, 0, -0.4),
-            (74.0, 9.0, 8.2, 0, -0.7),
-            (75.5, 4.9, 4.4, 0, -0.7),
-            (76, 0, 0, 0, -0.7),
+            (39.5, 0, 0, 0, 1.1),
+            (40.7, 10.4, 7.8, 0, 3.6),
+            (43.0, 15.7, 11.6, 0, 5.0),
+            (46.8, 19.6, 15.7, 0, 6.0),
+            (51.4, 20.9, 16.8, 0, 4.4),
+            (56.7, 19.9, 15.7, 0, 1.9),
+            (61.8, 17.8, 14.6, 0, -0.1),
+            (65.9, 14.0, 11.9, -0.4, -1.7),
+            (68.5, 9.4, 8.3, -0.6, -2.1),
+            (69.7, 4.8, 4.5, -0.8, -2.2),
+            (70.1, 0, 0, -0.8, -2.2),
         ],
-        segments=56,
+        segments=56, roundness=0.81,
     )
-    for depth, z, width in ((12.9, 68.0, 3.3), (15.7, 61.2, 3.6), (16.6, 54.4, 3.35)):
-        bulb("Head", "spine", (0, depth, z), (width, 3.55, 2.9), -0.42, 20, 10)
+    profile(
+        "Head", "deep_teal",
+        [
+            (62.7, 0, 0, -0.9, -3.3),
+            (64.0, 6.0, 9.0, -0.8, -3.8),
+            (69.1, 6.3, 10.8, -0.9, -6.4),
+            (73.0, 4.8, 8.3, -1.0, -9.0),
+            (76.1, 2.5, 4.8, -1.0, -11.4),
+            (79.0, 0, 0, -1.2, -13.8),
+        ],
+        segments=26, roundness=0.83,
+    )
+    bulb("Head", "foam", (-1.1, 8.4, 70.0), (2.55, 7.5, 2.4), -0.34, 22, 10)
+    for sign in (-1, 1):
+        for x, y, z, radii, tilt, yaw in (
+            (22.8, 3.4, 53.2, (8.8, 4.0, 4.75), -0.3, 0.46),
+            (19.4, 5.2, 47.3, (6.4, 3.2, 3.25), 0.19, 0.42),
+        ):
+            bulb("Head", "deep_teal", (sign * x, y, z), radii, tilt, 24, 10, sign * yaw)
+            bulb("Head", "coral", (sign * (x + 1.25), y - 2.0, z + 0.12),
+                 (radii[0] * 0.76, radii[1] * 0.68, radii[2] * 0.71), tilt, 22, 10, sign * yaw)
+        bulb("Head", "foam", (sign * 11.6, 11.2, 62.9), (4.1, 2.0, 1.15), -0.25, 16, 8, sign * 0.4)
 
     profile(
-        "Body",
-        "belly",
+        "Body", "belly",
         [
-            (6.2, 0, 0, 0, 0.5),
-            (7.0, 9.1, 10.4, 0, 0.6),
-            (9.1, 13.7, 13.8, 0, 1.2),
-            (13.5, 17.0, 16.2, 0, 1.9),
-            (19, 18.6, 18.0, 0, 2.2),
-            (24.7, 19.1, 18.2, 0, 2.3),
-            (30, 18.4, 16.6, 0, 1.8),
-            (35.3, 16.3, 14.3, 0, 0.5),
-            (40.0, 13.2, 11.9, 0, -0.6),
-            (45.8, 11.8, 10.9, 0, -0.5),
-            (49.6, 8.7, 8.6, 0, 0),
-            (50.5, 0, 0, 0, 0),
+            (6.5, 0, 0, 0, 0.0),
+            (7.4, 8.7, 9.9, 0, 0.0),
+            (10.1, 12.7, 12.7, 0, 0.4),
+            (14.1, 15.2, 14.5, 0, 0.8),
+            (20.0, 17.5, 16.1, 0, 1.3),
+            (26.5, 19.6, 16.8, 0, 1.6),
+            (33.5, 19.7, 15.6, 0, 0.8),
+            (39.5, 16.5, 12.9, 0, 0.0),
+            (44.2, 11.9, 10.2, 0, -0.4),
+            (49.4, 8.6, 7.7, 0, -0.4),
+            (50.4, 0, 0, 0, -0.4),
         ],
-        segments=52,
+        segments=50, roundness=0.85,
     )
+    # Harbour-patrol sash, brass clasp and throat scarf are worn gear.
+    profile(
+        "Body", "sash",
+        [
+            (12.1, 0, 0, 0, 0.5),
+            (12.8, 14.6, 14.6, 0, 0.7),
+            (15.1, 16.15, 15.9, 0, 0.8),
+            (18.6, 17.3, 16.5, 0, 1.06),
+            (20.4, 17.9, 16.35, 0, 1.22),
+            (21.1, 0, 0, 0, 1.22),
+        ],
+        segments=44, roundness=0.86,
+    )
+    bulb("Body", "strap", (0, -17.3, 16.8), (6.15, 2.7, 4.25), 0.0, 22, 10)
+    bulb("Body", "gold", (0, -19.4, 16.9), (4.35, 1.6, 3.0), 0.0, 24, 10)
+    bulb("Body", "glove", (0, -20.7, 17.0), (1.88, 0.75, 1.95), 0.0, 14, 8)
+    bulb("Body", "sash", (-15.0, 1.7, 15.0), (7.3, 4.2, 4.9), 0.21, 24, 12, 0.48)
+    bulb("Body", "sash", (-18.2, 3.6, 11.6), (5.9, 2.65, 2.8), 0.18, 18, 8, 0.28)
+    profile(
+        "Body", "strap",
+        [
+            (39.0, 0, 0, 0, -0.1),
+            (40.0, 15.7, 12.95, 0, -0.1),
+            (42.8, 14.4, 12.2, 0, -0.4),
+            (44.9, 11.7, 10.25, 0, -0.8),
+            (45.6, 0, 0, 0, -0.8),
+        ],
+        segments=40, roundness=0.96,
+    )
+    bulb("Body", "coral", (2.4, -11.3, 41.2), (6.1, 2.6, 2.35), 0.11, 24, 10, -0.22)
+
     tail = (
-        (10.0, 10.0, 7.5, 8.1),
-        (16.0, 9.2, 6.6, 6.9),
-        (21.6, 9.7, 5.1, 5.7),
-        (26.1, 11.1, 3.7, 4.2),
-        (29.4, 13.2, 2.25, 2.8),
-        (31.0, 15.6, 0.98, 1.38),
-        (31.2, 17.0, 0, 0),
+        (9.0, 12.35, 7.7, 5.1), (15.0, 11.7, 6.2, 5.2),
+        (21.0, 11.2, 4.6, 4.45), (26.0, 13.35, 3.65, 3.65),
+        (30.4, 16.6, 2.86, 2.50), (33.65, 18.0, 1.7, 1.86),
+        (35.5, 19.0, 0, 0),
     )
     rings = [
         [(0, y, z)]
@@ -277,57 +337,63 @@ def make_actor():
         ]
         for y, z, width, height in tail
     ]
-    rings.insert(0, [(0, 6.0, 12.0)])
-    rounded_shell("Body", "skin", rings)
+    rings.insert(0, [(0, 6.0, 12.4)])
+    rounded_shell("Body", "deep_teal", rings)
+    for sign in (-1, 1):
+        bulb("Body", "skin", (sign * 4.3, 34.5, 20.5), (6.6, 3.45, 2.75),
+             0.26, 24, 11, sign * 0.44)
+        bulb("Body", "foam", (sign * 7.1, 36.7, 21.25), (3.5, 2.3, 1.35),
+             0.26, 18, 9, sign * 0.44)
 
     for side, sign in (("L", -1), ("R", 1)):
         arm = "Arm" + side
         leg = "Leg" + side
         profile(
-            arm,
-            "skin",
+            arm, "skin",
             [
-                (17.4, 0, 0, sign * 23.0, 2.3),
-                (18.1, 2.5, 2.9, sign * 23.2, 2.1),
-                (20.0, 4.45, 4.85, sign * 23.3, 1.1),
-                (23.6, 5.20, 5.8, sign * 23.3, 0.1),
-                (28.3, 5.5, 6.35, sign * 21.9, -0.8),
-                (34, 5.1, 6.3, sign * 18.8, -0.5),
-                (38, 3.9, 4.7, sign * 16.1, 0),
-                (40.8, 0, 0, sign * 14.5, 0),
+                (16.6, 0, 0, sign * 23.0, 1.8),
+                (18.1, 3.2, 3.8, sign * 23.2, 2.1),
+                (20.2, 4.9, 5.6, sign * 23.6, 1.0),
+                (24.8, 5.4, 5.9, sign * 23.5, 0.0),
+                (29.0, 5.65, 6.25, sign * 21.9, -0.5),
+                (34.0, 5.25, 6.1, sign * 19.25, -0.45),
+                (38.2, 3.7, 4.65, sign * 16.4, -0.05),
+                (40.6, 0, 0, sign * 14.6, 0),
             ],
-            segments=28,
+            segments=28, roundness=0.89,
         )
+        bulb(arm, "deep_teal", (sign * 20.0, 0.2, 34.3), (5.6, 6.7, 5.25), 0.13, 24, 10)
+        bulb(arm, "gold", (sign * 23.85, -0.45, 25.6), (5.65, 6.04, 1.45), 0.05, 24, 10)
         for i in range(3):
-            bulb(arm, "claw", (sign * (20.7 + i * 2.45), -4.4, 19.45 + i * 0.35),
-                 (1.21, 1.41, 1.68), 0.31, 12, 8)
+            bulb(arm, "claw", (sign * (20.5 + i * 2.6), -4.68, 19.35 + i * 0.23),
+                 (1.34, 1.49, 1.56), 0.32, 12, 8)
 
         profile(
-            leg,
-            "skin",
+            leg, "boot",
             [
-                (0, 0, 0, sign * 9.9, 3.2),
-                (0.20, 6.4, 8.4, sign * 9.9, 3.2),
-                (1.32, 7.3, 9.8, sign * 9.9, 3.45),
-                (4.0, 7.6, 9.8, sign * 9.9, 3.2),
-                (7.0, 6.9, 8.3, sign * 9.8, 1.7),
-                (11.4, 6.2, 7.45, sign * 9.15, 0),
-                (15.6, 4.7, 5.5, sign * 8.6, -0.4),
-                (17.3, 0, 0, sign * 8.1, -0.4),
+                (0, 0, 0, sign * 9.4, 4.1),
+                (0.20, 6.0, 7.2, sign * 9.55, 3.94),
+                (1.4, 7.3, 9.5, sign * 9.6, 3.94),
+                (4.2, 7.55, 9.9, sign * 9.65, 3.5),
+                (7.1, 6.98, 7.9, sign * 9.5, 1.85),
+                (11.7, 6.15, 6.9, sign * 9.05, 0.5),
+                (15.2, 4.72, 5.5, sign * 8.3, -0.35),
+                (16.0, 0, 0, sign * 8.0, -0.35),
             ],
-            segments=32,
+            segments=32, roundness=0.78,
         )
-        for i in range(3):
-            bulb(leg, "claw", (sign * 9.9 + (i - 1) * 3.45, -12.35, 2.65),
-                 (1.54, 1.75, 1.92), 0.26, 14, 8)
-
+        bulb(leg, "glove", (sign * 9.6, -8.3, 4.25), (6.95, 5.15, 3.4), 0.12, 24, 10)
+        for i in (-1, 1):
+            bulb(leg, "foam", (sign * 9.6 + i * 2.45, -12.8, 3.55),
+                 (1.15, 1.0, 1.35), 0.26, 14, 8)
 
 def make_props():
     for name, sign in (("Weapon", 1), ("WeaponL", -1)):
         bulb(name, "cuff", (sign * 23.2, -0.8, 23.4), (5.6, 6.3, 2.8))
         bulb(name, "glove", (sign * 23.9, -4.5, 17.4), (8.15, 8.6, 7.5))
-        bulb(name, "mitt", (sign * 23.9, -10.6, 17.9), (6.0, 3.4, 5.15))
-        bulb(name, "rim", (sign * 19.0, -7.6, 17.1), (3.1, 3.4, 3.65))
+        bulb(name, "rim", (sign * 23.9, -10.6, 17.9), (6.4, 3.86, 5.3))
+        bulb(name, "mitt", (sign * 23.9, -13.45, 17.9), (4.9, 1.42, 3.58))
+        bulb(name, "gold", (sign * 19.0, -7.6, 17.1), (3.1, 3.4, 3.65))
         for i in range(3):
             bulb(name, "mitt", (sign * (20.8 + i * 3.1), -10.8, 13.2),
                  (1.85, 2.35, 2.55), 0.15, 12, 8)
@@ -449,8 +515,8 @@ def validate(parts):
         count += len(obj.data.loop_triangles)
     actor = [obj for name, obj in parts.items() if not name.startswith("Weapon")]
     heights = [vertex.co.z for obj in actor for vertex in obj.data.vertices]
-    assert abs(min(heights)) < 0.001 and abs(max(heights) - 76) < 0.001
-    assert count < 18000, count
+    assert abs(min(heights)) < 0.001 and abs(max(heights) - 79) < 0.001
+    assert count < 24000, count
     return count
 
 
@@ -474,7 +540,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     global geometry, atlas_material
-    geometry = bpy.data.collections.new("Nailong")
+    geometry = bpy.data.collections.new("Chaotuan")
     bpy.context.scene.collection.children.link(geometry)
     atlas_material = material(paint_atlas(output))
     make_actor()
@@ -488,14 +554,14 @@ def main():
         obj.hide_set(name.startswith("Weapon"))
         obj.hide_render = obj.hide_get()
     bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=str(output / "Nailong.blend"))
+    bpy.ops.wm.save_as_mainfile(filepath=str(output / "Chaotuan.blend"))
     roundtrip(output, triangles)
     (output / "validation.json").write_text(
-        json.dumps({"triangles": triangles, "height": 76, "texture_size": [SIZE, SIZE],
+        json.dumps({"triangles": triangles, "height": 79, "texture_size": [SIZE, SIZE],
                     "parts": list(parts), "roundtrip": True}, indent=2),
         encoding="utf-8",
     )
-    print(f"PASS Nailong GLB round trip, {triangles} triangles, {len(parts)} mesh parts")
+    print(f"PASS Chaotuan GLB round trip, {triangles} triangles, {len(parts)} mesh parts")
 
 
 if __name__ == "__main__":

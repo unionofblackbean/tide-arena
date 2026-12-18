@@ -21,8 +21,9 @@ for i in range(17):
  score=round(both.histogram()[255]/allpix.histogram()[255],4)
  rows[f'{i:02}']=dict(iou=score,width_diff=diffs,max_diff=max(map(abs,diffs)),ref=a.getbbox(),render=b.getbbox())
  if i==0:
-  # This comparison shows the original frog beside the redesigned Nailong.
-  rows['00'].update(iou=None,width_diff=[],max_diff=None,ref_kind='历史奶蛙参考')
+  # 00 号已重建为潮团：旧奶蛙原画只作历史对照，IoU 是"新旧差异"而非还原度。
+  # 本机无 PIL，实际重测与 00_diff.png 由 QA/silhouette00.gd（Godot Image）生成。
+  rows['00'].update(ref_kind='历史参考（旧奶蛙原画）')
  print(i,score,diffs)
  img=Image.new("RGB",a.size,"#162648")
  img.paste("#ff6a56",mask=a);img.paste("#2bbbff",mask=b);img.paste("#d0ddeb",mask=both)

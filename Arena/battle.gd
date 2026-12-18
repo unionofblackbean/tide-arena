@@ -1,11 +1,16 @@
 extends "res://duo.gd"
 
 const TIMERS=["safe","reveal","hit","slow","stun","blind","ult","weaken","dodge","mist","bug","lag","buff","paving","drag","locked","rooted"]
-const PUBLIC=["id","hero","k","d","damage","bot"]
+const PUBLIC=["id","hero","k","d","a","damage","bot"]
 const FULL=["p","aim","hp","maxhp","dead","shield","safe","hit","reveal","ult","buff","moving","action","time","seq","hitseq","ghost","stun","form","locked","lock_id","rooted"]
 var rng=RandomNumberGenerator.new()
 var history=[[],[],[],[],[],[]]
 var accumulator=0.0
+# 助攻：死亡前 8 秒内造成实际生命伤害的同队角色各记一次。
+const ASSIST_WINDOW=8.0
+var contrib=[{},{},{},{},{},{}]
+# 睡大觉的幽灵在真实死亡瞬间冻结贡献记录，避免游荡期间重新计时。
+var ghost_contrib={}
 
 func _init(ids=[0,1,2,3,4,5]):
 	for i in 6:
@@ -65,6 +70,9 @@ func damage(a,b,n,kind="a"):
 	var dealt=mini(b.hp,roundi(n-blocked_dmg))
 	b.hp-=dealt
 	a.damage+=dealt
+	# 只有真正扣到生命值才算进助攻贡献；护盾完全吸收时 dealt 为 0。
+	if dealt>0 and a.id!=b.id:
+		contrib[b.id][a.id]=elapsed
 	b.hit=0.13
 	b.hitseq+=1
 	if kind!="reflect":
@@ -78,6 +86,8 @@ func damage(a,b,n,kind="a"):
 			if b.hp<=0: _gain(a,20)
 	if b.hp<=0 and b.dead<=0:
 		if b.hero==15:
+			ghost_contrib[b.id]={"at":elapsed,"src":contrib[b.id].duplicate()}
+			contrib[b.id].clear()
 			b.ghost=2.35
 			b.action=3
 			b.time=0
@@ -95,6 +105,19 @@ func dream_gain(a,v):
 		a.charges+=1
 
 func eliminate(a,b):
+	var record=contrib[b.id]
+	var at=elapsed
+	if ghost_contrib.has(b.id):
+		var frozen=ghost_contrib[b.id]
+		record=frozen.src
+		at=frozen.at
+		ghost_contrib.erase(b.id)
+	# 同队、非击杀者、8 秒内贡献过实际生命伤害的其他角色各记 1 次助攻。
+	for id in record:
+		if id==a.id or int(id)==a.id or int(id)==b.id: continue
+		if not allied(int(id),a.id) or allied(int(id),b.id): continue
+		if at-float(record[id])<=ASSIST_WINDOW: players[int(id)].a+=1
+	contrib[b.id].clear()
 	b.dead=3.0
 	b.ghost=0
 	b.d+=1
@@ -120,12 +143,14 @@ func revive(a,here=false):
 				best=nearest
 				pos=spot
 	var fresh=dict_player(a.id,a.hero)
-	for key in ["bot","k","d","damage","seq","hitseq","energy","cd"]: fresh[key]=a[key]
+	for key in ["bot","k","d","a","damage","seq","hitseq","energy","cd"]: fresh[key]=a[key]
 	if a.hero==15: fresh.charges=a.charges
 	fresh.p=pos
 	a.merge(fresh,true)
 	init_hero(a)
 	history[a.id].clear()
+	contrib[a.id].clear()
+	ghost_contrib.erase(a.id)
 	fx(a.p,72,a.hero)
 
 func tick(dt,inputs):

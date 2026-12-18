@@ -48,7 +48,7 @@ func dict_player(i,h=0):
 		"cd":[0.0,0.0,0.0],"dead":0.0,"safe":1.5,"reveal":0.0,"hit":0.0,"energy":0.0,"mult":1.0,"speed":R.SPEED[h],
 		"shield":0.0,"slow":0.0,"dodge":0.0,"stun":0.0,"blind":0.0,"ult":0.0,"weaken":0.0,"hold":false,
 		"moving":false,"charges":0,"extra":{},"info":"","action":0,"time":1.0,"seq":0,"hitseq":0,"ghost":0.0,
-		"k":0,"d":0,"damage":0,"bot":true,"walk":0.0,"mist":0.0,"bug":0.0,"lag":0.0,"buff":0.0,"form":0,"distance":-1.0,"paving":0.0,"drag":0.0,"locked":0.0,"lock_id":-1,"rooted":0.0}
+		"k":0,"d":0,"a":0,"damage":0,"bot":true,"walk":0.0,"mist":0.0,"bug":0.0,"lag":0.0,"buff":0.0,"form":0,"distance":-1.0,"paving":0.0,"drag":0.0,"locked":0.0,"lock_id":-1,"rooted":0.0}
 
 func clear_line(a,b):
 	for w in WALLS:

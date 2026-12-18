@@ -1,4 +1,4 @@
-ASSET      CH_MilkFrog 奶蛙
+ASSET      CH_MilkFrog 奶蛙（历史参考：现行 00 号形象为潮团，见 chaotuan.md）
 CATEGORY   character, biped
 VIEWS      [正视图](../../ref/00.png)，正交镜头 0°，占高 68.18%，地面第 303 行
 SCALE      原图每 3 像素为 1 游戏单位。宽 69.67，高 75.00。原点在 (240,303)。
