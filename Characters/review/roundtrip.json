@@ -1,29 +1,31 @@
 {
   "00": {
-    "sha256": "9391eb7f20b46daebe222af97067decacfee29b4f042fd71e657f67d1fc2092d",
-    "triangles": 16376,
+    "sha256": "55067ef636dd6ef4fc27f1df7b03cbf9c9d6b2556133fc5a11cba1e0807fc891",
+    "triangles": 12520,
     "by_part": {
-      "Body": 1988,
-      "LegL": 1708,
-      "ArmL": 1560,
-      "LegR": 1708,
-      "ArmR": 1560,
-      "Weapon": 1900,
-      "Head": 5952
+      "Head": 2200,
+      "Body": 1328,
+      "ArmL": 840,
+      "LegL": 972,
+      "ArmR": 840,
+      "LegR": 972,
+      "Weapon": 2264,
+      "WeaponL": 2264,
+      "WeaponSkill": 840
     },
     "blender_xyz_bounds": [
       [
-        -28.259,
-        -30.73,
-        0.003
+        -32.05,
+        -20.5,
+        0.0
       ],
       [
-        40.883,
-        20.405,
-        75.096
+        32.05,
+        31.2,
+        76.0
       ]
     ],
-    "bytes": 285644
+    "bytes": 343784
   },
   "01": {
     "sha256": "fac5ee4ee9fb54fdc70a5d5ac568d9b1484adcf422cb874d014a75c366a809b6",
@@ -131,16 +133,17 @@
     "bytes": 589548
   },
   "05": {
-    "sha256": "5ac453b814fc0b2d1998f36032d7d13d029c15b048fba4ee4bf5f41249b88728",
+    "sha256": "34555d312fffd5036bd70c75ea11f65b8d6ca946a6466740a20f3fae9e56f29d",
     "triangles": 13956,
     "by_part": {
       "Body": 2204,
       "LegL": 604,
-      "ArmL": 1472,
+      "ArmL": 1272,
       "LegR": 604,
       "ArmR": 1272,
       "Head": 7152,
-      "Weapon": 648
+      "Weapon": 648,
+      "WeaponL": 200
     },
     "blender_xyz_bounds": [
       [
@@ -154,7 +157,7 @@
         78.0
       ]
     ],
-    "bytes": 620772
+    "bytes": 688568
   },
   "06": {
     "sha256": "080e8798b409667bcf05dd822a72310b96f57194e871db04f1386379e9d09abc",

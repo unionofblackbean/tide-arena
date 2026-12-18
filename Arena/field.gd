@@ -2,6 +2,7 @@ extends "res://volume.gd"
 
 const B=preload("res://battle.gd")
 const R=preload("res://roster.gd")
+const H=preload("res://held.gd")
 var cam=Camera3D.new()
 var random=RandomNumberGenerator.new()
 
@@ -88,10 +89,10 @@ var fade=1.0
 func part(k,p,size,col,rot=Vector3.ZERO):
 	push(k,p,size,col,rot,fade)
 
-func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0):
+func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,sheathed=false):
 	if h>=0 and h<17:
 		puppets.preview=preview_only
-		puppets.pose(self,h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor)
+		puppets.pose(self,h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor,sheathed)
 		if form and h==2:
 			ring(p,34,"e292ff",96)
 		if form and h==1:
@@ -104,6 +105,8 @@ func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0):
 			local_frame=Transform3D.IDENTITY
 			fade=1.
 		return
+	# 程序建模的 17/18 号同样按招式窗口显示手持物。
+	var held=H.shown(h,action,phase)
 	var color=SUIT[h] if hit<=0.07 else WHITE
 	var hair=HAIR[h]
 	var stride=sin(t*15)*float(walk)
@@ -238,7 +241,11 @@ func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0):
 		part("c",Vector3(8,26,-4),Vector3(42,33,42),color,Vector3(0,0,-.72))
 		part("s",Vector3(24,34,0),Vector3.ONE*10,GOLD)
 	for k in [-1,1]:
-		local_frame=trunk*pivot(Vector3(k*19,6,0),Vector3(-skill*1.45-ult*1.8+stride*k*.35-atk*.4,k*(.3-atk*.8) if melee else 0,k*ult*.5))
+		var lift=-skill*1.45-ult*1.8+stride*k*.35-atk*.4
+		var sway=k*(.3-atk*.8) if melee else 0
+		# 18 号 E 用左手控制装置，抬手到胸前才看得见装置本身；收招后随道具收起。
+		if h==18 and k<0 and held.WeaponL: lift=-.35
+		local_frame=trunk*pivot(Vector3(k*19,6,0),Vector3(lift,sway,k*ult*.5))
 		part("s",Vector3(0,-4,5),Vector3(14,17,21),color)
 		part("s",Vector3(0,-5,15+atk*10),Vector3.ONE*(22 if h==0 else 14),GOLD if h==0 else DARK)
 		if h==2:
@@ -247,13 +254,16 @@ func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0):
 		local_frame=local_frame*pivot(Vector3(0,-4,17+atk*9),Vector3(0,-k*.19,0))
 		match h:
 			17:
+				if not (held.Weapon if k>0 else held.WeaponL): continue
 				var reach=48 if k>0 else 29
 				var turn=k*.48
 				var tilt=-.55 if k>0 else -.85
 				if k>0 and action==2 and phase<1:
 					turn=lerpf(-1.15,1.3,phase) if combo!=2 else .0
 					tilt=-.85+phase*1.55 if combo==0 else -.1
-				if k<0 and action==3: turn=sin(t*30)*1.42
+				if k<0 and action==3:
+					turn=sin(t*30)*1.42
+					tilt=1.55
 				local_frame=local_frame*pivot(Vector3(0,1,atk*13 if combo==2 else 0),Vector3(tilt,turn,0))
 				part("b",Vector3(0,0,3),Vector3(16,5,5),GOLD)
 				part("b",Vector3(0,0,reach*.5+5),Vector3(6,4,reach),WHITE if not form else "ffbe33")
@@ -261,6 +271,7 @@ func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0):
 				part("c",Vector3(0,0,reach+8),Vector3(6,10,4),WHITE,Vector3(PI/2,0,0))
 			18:
 				if k>0:
+					if not held.Weapon: continue
 					part("b",Vector3(0,0,7),Vector3(23,24,47),DARK)
 					part("b",Vector3(0,0,25),Vector3(24,25,6),GOLD)
 					part("b",Vector3(0,0,32),Vector3(24,24,6),"112d4a")
@@ -269,11 +280,12 @@ func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0):
 						part("b",Vector3(6*(j%3-1),6*(j/3-1),35),Vector3(4,4,3),"50f6ff")
 					part("b",Vector3(0,0,46+atk*19),Vector3.ONE*10,"34dfff",Vector3(t,t,0))
 				else:
-					part("b",Vector3.ZERO,Vector3(25,28,8),"006fae")
+					if not held.WeaponL: continue
+					part("b",Vector3(0,-2,19),Vector3(25,28,8),"006fae")
 					for j in [-1,0,1]:
-						part("b",Vector3(j*6,0,5),Vector3(1,21,1),WHITE)
-						part("b",Vector3(0,j*6,5),Vector3(20,1,1),WHITE)
-					part("b",Vector3(-7,-8,6),Vector3(6,5,1),"ff3947")
+						part("b",Vector3(j*6,-2,23),Vector3(1,21,1),WHITE)
+						part("b",Vector3(0,j*6-2,23),Vector3(20,1,1),WHITE)
+					part("b",Vector3(-7,-10,24),Vector3(6,5,1),"ff3947")
 			1:
 				part("s",Vector3(0,3,6),Vector3.ONE*27,"ff8335")
 				part("r",Vector3(0,3,6),Vector3(28,25,28),DARK,Vector3(.5,0,.55))
@@ -353,7 +365,8 @@ func sync(view):
 		if b.hero==9 and b.ult>0:
 			for j in [-1,1]: push("b",at(p+Vector2(53*j,0),28),Vector3(33,56,33),"9298bc")
 		var phase=minf(1,b.time/[1.0,1.0,.32,.52,.75][b.action])
-		hero(b.hero,p,b.aim,b.moving,t,(3 if b.hero==17 and b.buff>0 else b.action),phase,b.ult>0 or (b.hero==13 and b.buff>0),hiding or b.ghost>0,b.hit,1.0,b.form)
+		# 17 号格挡姿态不再覆盖动作：buff 期间重新普攻时按最近一次实际释放的招式显示。
+		hero(b.hero,p,b.aim,b.moving,t,b.action,phase,b.ult>0 or (b.hero==13 and b.buff>0),hiding or b.ghost>0,b.hit,1.0,b.form,b.hero==12 and b.buff>0)
 		if b.locked>0:
 			for j in 4:
 				push("b",at(p+Vector2(33 if j%2 else -33,33 if j>1 else -33),34),Vector3(3,68,3),"45ecff")

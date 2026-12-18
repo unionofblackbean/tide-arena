@@ -20,8 +20,11 @@ for i in range(17):
  allpix=ImageChops.lighter(a,b)
  score=round(both.histogram()[255]/allpix.histogram()[255],4)
  rows[f'{i:02}']=dict(iou=score,width_diff=diffs,max_diff=max(map(abs,diffs)),ref=a.getbbox(),render=b.getbbox())
+ if i==0:
+  # This comparison shows the original frog beside the redesigned Nailong.
+  rows['00'].update(iou=None,width_diff=[],max_diff=None,ref_kind='历史奶蛙参考')
  print(i,score,diffs)
  img=Image.new("RGB",a.size,"#162648")
  img.paste("#ff6a56",mask=a);img.paste("#2bbbff",mask=b);img.paste("#d0ddeb",mask=both)
  img.save(folder/f"{i:02}_diff.png")
-(folder/'silhouettes.json').write_text(json.dumps(rows,indent=2))
+(folder/'silhouettes.json').write_text(json.dumps(rows,indent=2,ensure_ascii=False),encoding='utf-8')

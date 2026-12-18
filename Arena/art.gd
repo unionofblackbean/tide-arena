@@ -1,5 +1,7 @@
 extends RefCounted
 const FACES=[preload("res://art/hero17.png"),preload("res://art/hero18.png")]
+## 00 号奶龙改用本地实机渲染的全身立绘（空手），不再沿用奶蛙的图集拼装。
+const NAILONG=preload("res://art/nailong.png")
 const DUO=[preload("res://art/duo0.svg"),preload("res://art/duo1.svg"),preload("res://art/duo2.svg"),preload("res://art/duo3.svg"),preload("res://art/duo4.svg"),preload("res://art/duo5.svg")]
 ## Modular art rig. Only the previous character's id, CanvasItem and transform are
 ## reused between parts. Source pixels and anchors live in the packed atlas index.
@@ -31,6 +33,11 @@ func draw_icon(canvas:CanvasItem,id:int,skill:int,center:Vector2,size:float):
 	canvas.draw_texture_rect_region(SHEET,Rect2(center+Vector2(r[4],r[5])*scale,Vector2(r[2],r[3])*scale),Rect2(r[0],r[1],r[2],r[3]))
 
 func draw_hero(canvas:CanvasItem,id:int,pos:Vector2,scale:float,aim:Vector2,anim:int,t:float,form:int=0):
+	if id==0:
+		# 空手静态立绘：待机、行走与选角卡片一致，出招时道具由 3D 侧表现。
+		var size=132.0*scale
+		canvas.draw_texture_rect(NAILONG,Rect2(pos-Vector2(size*.5,size*.97+sin(t*3)*1.2),Vector2.ONE*size),false)
+		return
 	if id>=17:
 		var size=116.0*scale
 		canvas.draw_texture_rect(FACES[id-17],Rect2(pos-Vector2(size*.5,size*.87+sin(t*3)*1.4),Vector2.ONE*size),false)
@@ -198,7 +205,7 @@ func draw_hero(canvas:CanvasItem,id:int,pos:Vector2,scale:float,aim:Vector2,anim
 				canvas.draw_line(shoulder_at,wrist,Color("131D3A"),11,true)
 				canvas.draw_line(shoulder_at,wrist,glow.darkened(.35),6,true)
 	_part(3,backarm,.25-stride*.45+push*.96)
-	if id==5:
+	if id==5 and not loop:
 		_part(6,backarm+Vector2(-5,4),-.32+gesture)
 	if id==1 and _dir<0:
 		_dir=1
@@ -231,12 +238,14 @@ func draw_hero(canvas:CanvasItem,id:int,pos:Vector2,scale:float,aim:Vector2,anim
 	if id==7 and not form: weight=.78
 	if skill and id in [3,6]:
 		weapon+=Vector2(17*push,-9*snap)
-	if id==9 and _dir<0:
-		_dir=1
-		_part(4,Vector2(-weapon.x,weapon.y),-rot,weight)
-		_dir=-1
-	else:
-		_part(4,weapon,rot,weight)
+	# 道具叠层只在出招帧出现：待机、行走与静态选角保持空手，与 3D 手持物规则一致。
+	if not loop:
+		if id==9 and _dir<0:
+			_dir=1
+			_part(4,Vector2(-weapon.x,weapon.y),-rot,weight)
+			_dir=-1
+		else:
+			_part(4,weapon,rot,weight)
 	if skill or ult:
 		# Identity seal marks the cast, matching the corresponding HUD texture.
 		_part(8 if skill else 9,backarm+Vector2(-15,-10-10*snap),0,.14+.17*snap,Color(1,1,1,push))

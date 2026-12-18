@@ -1,4 +1,4 @@
-"""Parametric sculpting for Tide fighters 00-03. Native art units, Z up, y toward viewer before mesh conversion."""
+"""Parametric sculpting for Tide fighters 01-03. The current 00 uses 00/build_nailong.py."""
 import bpy, bmesh, sys, json, math
 from math import pi,cos,sin,sqrt
 from mathutils import Vector as V, Matrix
@@ -380,7 +380,7 @@ def save():
     bpy.ops.export_scene.gltf(filepath=str(expo/f'{h:02}.glb'),use_selection=True,export_animations=False,export_apply=True,export_yup=True)
 stage=sys.argv[-1]
 detail=stage!='block'
-for h in range(4):
+for h in range(1, 4):
     out=root/f'{h:02}'
     c,a,f=pal[h]
     groups={};mats={}

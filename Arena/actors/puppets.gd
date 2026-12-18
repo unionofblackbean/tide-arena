@@ -1,5 +1,6 @@
 extends RefCounted
 # Shared meshes and shaders. Each active actor has its own articulated pose.
+const H=preload("res://held.gd")
 var pool={}
 var used={}
 var styles={}
@@ -13,6 +14,9 @@ const PAINT="""shader_type spatial;
 render_mode unshaded,cull_back;
 uniform vec4 pigment:source_color=vec4(1.);
 uniform float flash=0.;
+// 有底色贴图的角色（00 号奶龙）把 sRGB 底色乘进基底色，无贴图角色开关保持 false。
+uniform sampler2D base_color_texture:source_color,filter_linear_mipmap,repeat_disable;
+uniform bool use_base_color_texture=false;
 varying vec3 normal_world;
 void vertex(){
     normal_world=normalize(MODEL_NORMAL_MATRIX*NORMAL);
@@ -29,6 +33,7 @@ void fragment(){
     vec3 shade=mix(vec3(.68,.61,.77),vec3(.945,.94,.99),smoothstep(-.14,.04,sun));
     shade+=vec3(.105,.09,.06)*smoothstep(.56,.69,sun);
     vec3 paint=COLOR.rgb*pigment.rgb;
+    if (use_base_color_texture) { paint*=texture(base_color_texture,UV).rgb; }
     vec3 light=paint*shade+vec3(.09,.078,.065)*smoothstep(.93,.995,sun)*smoothstep(.4,.9,paint.r+paint.g+paint.b);
     ALBEDO=mix(mix(vec3(.056,.082,.173),light,smoothstep(.045,.245,edge)),vec3(1.,.96,.81),flash);
 }"""
@@ -51,7 +56,9 @@ const HIDE_FRAGMENT="""void fragment(){
 
 func style(source,mode):
 	var tint=source.albedo_color if source is BaseMaterial3D else Color.WHITE
-	var key=tint.to_html()+str(mode)
+	# 贴图来源同时进缓存键，避免有贴图与无贴图角色共用同一份材质。
+	var albedo=source.albedo_texture if source is BaseMaterial3D else null
+	var key=tint.to_html()+str(mode)+(albedo.resource_path if albedo else "")
 	if styles.has(key): return styles[key]
 	var hide=mode==1
 	if not shaders.has(hide):
@@ -66,6 +73,8 @@ func style(source,mode):
 	m.shader=shaders[hide]
 	m.set_shader_parameter("pigment",tint)
 	m.set_shader_parameter("flash",.78 if mode==2 else 0.)
+	m.set_shader_parameter("use_base_color_texture",albedo!=null)
+	if albedo: m.set_shader_parameter("base_color_texture",albedo)
 	m.next_pass=outline[hide]
 	styles[key]=m
 	return m
@@ -93,7 +102,7 @@ func around(pos,rot):
 	var basis=Basis.from_euler(rot)
 	return Transform3D(basis,pos-basis*pos)
 
-func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor):
+func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=false):
 	var idx=used.get(h,0)
 	used[h]=idx+1
 	if not pool.has(h): pool[h]=[]
@@ -102,6 +111,8 @@ func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor):
 	var root=item.root
 	root.visible=true
 	var mode=1 if hidden else (2 if hit>.07 else 0)
+	# 手持物跟着招式窗口出现，动作结束后 phase 停在 1，双手回到空手。
+	var held=H.shown(h,action,phase,sheathed)
 	var stride=sin(t*15.)*float(walk)
 	var swing=sin(PI*phase)
 	var atk=swing if action==2 else 0.
@@ -123,7 +134,7 @@ func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor):
 		if mode!=item.mode:
 			for j in obj.mesh.get_surface_count():
 				obj.set_surface_override_material(j,style(obj.mesh.surface_get_material(j),mode))
-		obj.visible=(k!="Extra" or form) and (k!="Collar" or not form)
+		obj.visible=(k!="Extra" or form) and (k!="Collar" or not form) and held.get(k,true)
 		var part=upper
 		if k=="Head": part=head
 		elif k=="Sleep":
@@ -133,11 +144,13 @@ func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor):
 			var s=1 if k=="LegR" else -1
 			part=around(Vector3(9*s,12,0),Vector3(.59*stride*s,0,0))
 			part.origin.y+=maxf(stride*s*5,0.)
-		elif k.begins_with("Arm") or k=="Weapon":
-			var s=-1 if k=="ArmL" else 1
+		elif k.begins_with("Arm") or k.begins_with("Weapon"):
+			var s=-1 if k=="ArmL" or k=="WeaponL" else 1
 			var reach=(.81 if melee else .34)*atk if s>0 else .23*atk
 			var a=.31*stride*s-.91*skill-1.18*ult-reach+.32*wind
-			part=upper*around(Vector3(15*s,25,0),Vector3(a,-.55*atk if melee and s>0 else .0,s*(.31*ult+.13*skill)))
+			# 00 号奶龙肩轴在 y=35、半径 16，其余角色沿用 y=25 的旧肩位。
+			var shoulder=Vector3(16*s,35,0) if h==0 else Vector3(15*s,25,0)
+			part=upper*around(shoulder,Vector3(a,-.55*atk if melee and s>0 else .0,s*(.31*ult+.13*skill)))
 			if k=="Weapon" and h in [8,13] and action==2:
 				# Grip fixed to the palm. Turn the bore toward local +Z on the shot.
 				var turn=smoothstep(.04,.34,phase)*(1.-smoothstep(.63,.97,phase))
