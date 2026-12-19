@@ -76,13 +76,13 @@ if ((git rev-parse HEAD) -ne $sha){throw 'HEAD changed during build'}
 if ($Version -notin $tags){git tag $Version $sha}
 git push --atomic -u origin main "refs/tags/$Version"
 $notes=@"
-21 名可选角色，支持局域网 3v3 与机器人补位：00 号奶龙重建、01–16 号比例与动作修订、17–20 号为 2D 选人卡 + 局内程序化 3D 模型。
+21 名可选角色，支持局域网 3v3 与机器人补位。奶龙与 17–20 号按选人卡重建，可在图鉴查看原画与 3D 模型对照。
 
 $(git log -1 --format=%s)
 
 - Windows x64 下载 TideArena.exe。
 - Android ARM64 下载 TideArena.apk，使用调试签名，尚未经过真机验证。
-- TideArena-Models.zip 含角色 GLB/图鉴素材（17–20 为程序化模型说明）和离线图鉴，解压后打开 gallery.html。
+- TideArena-Models.zip 含 21 份角色 GLB、对照图和离线图鉴，解压后打开 gallery.html。
 - 联机玩家请使用同一版本。SHA256SUMS.txt 提供文件校验值。
 "@
 if (!$existing){gh release create $Version --repo $repo --verify-tag --draft --title "潮汐乱斗 $Version" --notes $notes}

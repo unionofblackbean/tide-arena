@@ -33,23 +33,18 @@ func run():
 		var idle
 		for j in 7:
 			var action=[0,1,2,3,4,0,0][j]
-			if i>=17:
-				field.hero(i,Vector2.ZERO,Vector2.DOWN,j==1,.11,action,.5,j==4,j==5,.15 if j==6 else 0.)
-				field.flush()
-				await RenderingServer.frame_post_draw
-				var pimg=room.get_texture().get_image()
-				var pb=pimg.get_used_rect()
-				verify(pb.size.y>30 and pb.position.y>=0 and pb.position.x>0 and pb.end.x<320 and pb.end.y<=220,[i,j,"procedural bounds",pb])
-				if j==0: normal=pimg
-				if j>0: verify(normal.get_data()!=pimg.get_data(),[i,j,"procedural pixels"])
-				pimg.resize(200,138,Image.INTERPOLATE_LANCZOS)
-				sheet.blend_rect(pimg,Rect2i(0,0,200,138),Vector2i(j*200,i*138))
-				continue
 			field.hero(i,Vector2.ZERO,Vector2.DOWN,j==1,.11,action,.5,j==4,j==5,.15 if j==6 else 0.)
 			field.flush()
 			var actor=field.puppets.pool[i][0]
 			var parts=actor.parts
 			verify(actor.root.visible and actor.mode==[0,0,0,0,0,1,2][j],[i,j,"mode"])
+			var held=preload("res://held.gd").shown(i,action,.5)
+			for group in held:
+				if parts.has(group):
+					verify(parts[group][0].visible==held[group],[i,j,group])
+				elif i>=17 or i==0:
+					verify(not held[group],[i,j,"missing",group])
+			if i==19: verify(parts.BackFork[0].visible!=held.WeaponL,[i,j,"fork"])
 			if i==2: verify(parts.Extra[0].visible==(j==4),[i,j,"extra arms"])
 			if i==7: verify(parts.Collar[0].visible!=(j==4),[i,j,"collar"])
 			if j==2 and i in [8,13]:
@@ -67,9 +62,17 @@ func run():
 			if j>0: verify(normal.get_data()!=img.get_data(),[i,j,"pixels"])
 			img.resize(200,138,Image.INTERPOLATE_LANCZOS)
 			sheet.blend_rect(img,Rect2i(0,0,200,138),Vector2i(j*200,i*138))
-		if i<17:
+		field.flush()
+		verify(not field.puppets.pool[i][0].root.visible,[i,"pool"])
+	# Verify the right blade grip stay attached through combo changes and stowing.
+	for combo in 3:
+		for phase in [.05,.35,.65,.95,1.]:
+			field.hero(17,Vector2.ZERO,Vector2.DOWN,false,0.,2,phase,true,false,0.,1.,combo)
 			field.flush()
-			verify(not field.puppets.pool[i][0].root.visible,[i,"pool"])
+			var parts=field.puppets.pool[17][0].parts
+			var grip=Vector3(14,24,4)
+			verify(parts.Weapon[0].visible==(phase<1.),[combo,phase,"stow"])
+			verify((parts.Weapon[0].transform*grip).distance_to(parts.ArmR[0].transform*grip)<.01,[combo,phase,"grip"])
 	verify(sheet.save_png(output+"states.png")==OK,"save")
 	for fade in [false,true]:
 		field.hero(5,Vector2.ZERO,Vector2.DOWN,false,0,0,1.,false,fade,0)
@@ -83,6 +86,7 @@ func run():
 	root.add_child(scene)
 	scene.chosen=14
 	scene.start()
+	scene.warm_e=-1.0 # Capture the match after the entry fade.
 	scene.set_physics_process(false)
 	for ids in [[14,15,5,16,17,18],[0,1,2,3,4,6],[7,8,9,10,11,12],[13,13,17,18,15,14],[19,20,17,18,1,0]]:
 		scene.game=scene.Battle.new(ids)

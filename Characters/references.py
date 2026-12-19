@@ -3,6 +3,7 @@ import ast
 from PIL import Image
 atlas=Image.open("Arena/art/roster.png").convert("RGBA")
 for i,parts in enumerate(ast.literal_eval(Path("Arena/art/sheet.gd").read_text().split("parts=")[1])):
+ if i==0 or i>=17: continue  # gallery.gd registers these against the individual cards
  im=Image.new('RGBA',(480,330))
  def stamp(j,x,z,rot=0,s=1):
   u,v,w,h,a,b=parts[j]

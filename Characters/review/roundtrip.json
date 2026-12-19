@@ -2,31 +2,30 @@
   "00": {
     "blender_xyz_bounds": [
       [
-        -42.2,
-        -23.3,
+        -28.32,
+        -23.76,
         0.0
       ],
       [
-        42.2,
-        25.388,
-        79.0
+        28.32,
+        27.494,
+        81.84
       ]
     ],
     "by_part": {
-      "ArmL": 1648,
-      "ArmR": 1648,
-      "Body": 1432,
-      "Head": 1320,
-      "LegL": 992,
-      "LegR": 992,
-      "Weapon": 2908,
-      "WeaponL": 2908,
-      "WeaponSkill": 1008
+      "ArmL": 608,
+      "ArmR": 608,
+      "Body": 976,
+      "Head": 1532,
+      "LegL": 1440,
+      "LegR": 1440,
+      "Weapon": 1156,
+      "WeaponL": 1156,
+      "WeaponSkill": 1240
     },
-    "bytes": 451960,
-    "rebuilt": "Nailong v2.1（手与身体分开）",
-    "sha256": "3a589e6964091c831d3493f417d7790f180cce5ee20c145af891f895d165acaa",
-    "triangles": 14856
+    "bytes": 412632,
+    "sha256": "663ff37ec579ac02bf9380ceb3a72e6f28b55399d24562cdfd324ba3a942e914",
+    "triangles": 10156
   },
   "01": {
     "blender_xyz_bounds": [
@@ -449,23 +448,112 @@
     "triangles": 14960.0
   },
   "17": {
-    "procedural": true,
-    "source": "Arena/field.gd",
-    "triangles": null
+    "blender_xyz_bounds": [
+      [
+        -19.896,
+        -50.18,
+        0.0
+      ],
+      [
+        21.6,
+        20.64,
+        81.84
+      ]
+    ],
+    "by_part": {
+      "ArmL": 808,
+      "ArmR": 808,
+      "Body": 1508,
+      "Head": 2724,
+      "LegL": 1824,
+      "LegR": 1824,
+      "Weapon": 220,
+      "WeaponL": 220
+    },
+    "bytes": 417840,
+    "sha256": "e6066e6cb474ffa7dce233bedfa434bbfcd5f61e5556227c9e8bfa21df3e7887",
+    "triangles": 9936
   },
   "18": {
-    "procedural": true,
-    "source": "Arena/field.gd",
-    "triangles": null
+    "blender_xyz_bounds": [
+      [
+        -33.104,
+        -34.08,
+        0.0
+      ],
+      [
+        28.56,
+        18.24,
+        81.84
+      ]
+    ],
+    "by_part": {
+      "ArmL": 580,
+      "ArmR": 580,
+      "Body": 3968,
+      "Cube": 364,
+      "Head": 6224,
+      "LegL": 808,
+      "LegR": 808,
+      "Weapon": 1488,
+      "WeaponL": 868
+    },
+    "bytes": 597164,
+    "sha256": "b81eea8da41adf6c9e5d99bc9e0536ecf3e186682d88597f9b6d7fff412e5921",
+    "triangles": 15688
   },
   "19": {
-    "procedural": true,
-    "source": "Arena/field.gd",
-    "triangles": null
+    "blender_xyz_bounds": [
+      [
+        -28.56,
+        -52.08,
+        0.0
+      ],
+      [
+        40.89,
+        24.24,
+        82.079
+      ]
+    ],
+    "by_part": {
+      "ArmL": 524,
+      "ArmR": 524,
+      "BackFork": 604,
+      "Body": 2752,
+      "Head": 6896,
+      "LegL": 732,
+      "LegR": 732,
+      "Weapon": 700,
+      "WeaponL": 560
+    },
+    "bytes": 599728,
+    "sha256": "08dd730c4e001d56d14f0fb9de980b681b4b9a9aeb81f2c23b98314351ebac6d",
+    "triangles": 14024
   },
   "20": {
-    "procedural": true,
-    "source": "Arena/field.gd",
-    "triangles": null
+    "blender_xyz_bounds": [
+      [
+        -24.48,
+        -32.433,
+        0.0
+      ],
+      [
+        26.88,
+        16.32,
+        83.04
+      ]
+    ],
+    "by_part": {
+      "ArmL": 688,
+      "ArmR": 688,
+      "Body": 1720,
+      "Head": 4796,
+      "LegL": 708,
+      "LegR": 708,
+      "Weapon": 416
+    },
+    "bytes": 417860,
+    "sha256": "a4757021082ed6d8a125744552fffa598f395b4640471322f7a6db76c51a782b",
+    "triangles": 9724
   }
 }

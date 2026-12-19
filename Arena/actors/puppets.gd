@@ -14,7 +14,8 @@ const PAINT="""shader_type spatial;
 render_mode unshaded,cull_back;
 uniform vec4 pigment:source_color=vec4(1.);
 uniform float flash=0.;
-// 有底色贴图的角色（00 号奶龙）把 sRGB 底色乘进基底色，无贴图角色开关保持 false。
+uniform bool card_paint=false;
+// 有底色贴图的角色把 sRGB 底色乘进基底色，无贴图角色开关保持 false。
 uniform sampler2D base_color_texture:source_color,filter_linear_mipmap,repeat_disable;
 uniform bool use_base_color_texture=false;
 varying vec3 normal_world;
@@ -32,6 +33,7 @@ void fragment(){
     float edge=dot(normalize(NORMAL), VIEW);
     vec3 shade=mix(vec3(.68,.61,.77),vec3(.945,.94,.99),smoothstep(-.14,.04,sun));
     shade+=vec3(.105,.09,.06)*smoothstep(.56,.69,sun);
+    if (card_paint) { shade=mix(shade,vec3(1.),.42); }
     vec3 paint=COLOR.rgb*pigment.rgb;
     if (use_base_color_texture) { paint*=texture(base_color_texture,UV).rgb; }
     vec3 light=paint*shade+vec3(.09,.078,.065)*smoothstep(.93,.995,sun)*smoothstep(.4,.9,paint.r+paint.g+paint.b);
@@ -54,11 +56,12 @@ const HIDE_FRAGMENT="""void fragment(){
     if (bayer[(px.x%4)+4*(px.y%4)]>=10) {discard;}
 """
 
-func style(source,mode):
+func style(source,mode,card,golden=false):
 	var tint=source.albedo_color if source is BaseMaterial3D else Color.WHITE
+	if golden: tint=Color("ffbe33")
 	# 贴图来源同时进缓存键，避免有贴图与无贴图角色共用同一份材质。
 	var albedo=source.albedo_texture if source is BaseMaterial3D else null
-	var key=tint.to_html()+str(mode)+(albedo.resource_path if albedo else "")
+	var key=tint.to_html()+str(mode)+str(card)+(albedo.resource_path if albedo else "")
 	if styles.has(key): return styles[key]
 	var hide=mode==1
 	if not shaders.has(hide):
@@ -72,6 +75,7 @@ func style(source,mode):
 	var m=ShaderMaterial.new()
 	m.shader=shaders[hide]
 	m.set_shader_parameter("pigment",tint)
+	m.set_shader_parameter("card_paint",card)
 	m.set_shader_parameter("flash",.78 if mode==2 else 0.)
 	m.set_shader_parameter("use_base_color_texture",albedo!=null)
 	if albedo: m.set_shader_parameter("base_color_texture",albedo)
@@ -90,7 +94,7 @@ func spawn(parent,h):
 	for obj in glb.find_children("*","MeshInstance3D",true,false):
 		obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		nodes[String(obj.name)]=[obj,obj.transform]
-	return {"root":root,"parts":nodes,"mode":-1}
+	return {"root":root,"parts":nodes,"mode":-1,"golden":false}
 
 func finish():
 	for h in pool:
@@ -102,7 +106,16 @@ func around(pos,rot):
 	var basis=Basis.from_euler(rot)
 	return Transform3D(basis,pos-basis*pos)
 
-func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=false):
+# 选角卡模型按原图比例制作。肩、髋、头部分别绕各自的关节旋转。
+const JOINTS={
+	0:[Vector3(15,36,0),Vector3(10,13,0),46.],
+	17:[Vector3(9,38,0),Vector3(7,25,0),44.],
+	18:[Vector3(12,30,0),Vector3(8,13,0),44.],
+	19:[Vector3(8,32,0),Vector3(6,15,0),48.],
+	20:[Vector3(10,34,0),Vector3(5,21,0),48.],
+}
+
+func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=false,combo=0):
 	var idx=used.get(h,0)
 	used[h]=idx+1
 	if not pool.has(h): pool[h]=[]
@@ -121,35 +134,46 @@ func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=fal
 	var wind=sin(PI*minf(phase/.31,1.)) if action>=2 else 0.
 	var rise=0. if inspect_pose else absf(stride)*3.+sin(t*4.)*1.1
 	var lift=11*ult+7*skill+(3. if h in [2,15] else 0.)
-	var melee=h in [0,4,5,7,9,12,14,16]
+	var melee=h in [0,4,5,7,9,12,14,16,17,19]
+	var card=JOINTS.has(h)
+	var joints=JOINTS.get(h,[Vector3(17,25,0),Vector3(9,12,0),45.])
 	var yaw=atan2(aim.x,aim.y)
 	root.transform=Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*factor),Vector3(p.x,0 if inspect_pose else 5.2+lift,p.y))
 	var upper=around(Vector3(0,14,0),Vector3(.12*atk-.08*wind,.37*atk if melee else -.11*atk,.07*stride))
 	upper.origin+=Vector3(0,rise,4*atk)
 	var pitch=0. if inspect_pose else (-.095 if preview else -.52)
-	var head=upper*around(Vector3(0,45,0),Vector3(pitch+.035*sin(t*4.)-.05*ult,-.18*atk,.16*skill))
+	if card: pitch=0. if inspect_pose else (-.21 if preview else -.64)
+	var head=upper*around(Vector3(0,joints[2],0),Vector3(pitch+.035*sin(t*4.)-.05*ult,-.18*atk,.16*skill))
+	var golden=h==17 and form
 	for k in item.parts:
 		var pair=item.parts[k]
 		var obj=pair[0]
-		if mode!=item.mode:
+		if mode!=item.mode or item.golden!=golden:
 			for j in obj.mesh.get_surface_count():
-				obj.set_surface_override_material(j,style(obj.mesh.surface_get_material(j),mode))
+				obj.set_surface_override_material(j,style(obj.mesh.surface_get_material(j),mode,card,golden and k.begins_with("Weapon")))
 		obj.visible=(k!="Extra" or form) and (k!="Collar" or not form) and held.get(k,true)
 		var part=upper
 		if k=="Head": part=head
+		elif k=="BackFork":
+			obj.visible=not held.WeaponL
+		elif k=="Cube":
+			part=upper*around(Vector3(-28,31,0),Vector3(.32,.48+t*.8,.38))
+			part.origin.y+=sin(t*3.)*1.8-.85
 		elif k=="Sleep":
 			# Keep the floating letters legible when the actor turns away.
 			part=Transform3D(Basis(Vector3.UP,-yaw),Vector3.ZERO)*head
 		elif k.begins_with("Leg"):
 			var s=1 if k=="LegR" else -1
-			part=around(Vector3(9*s,12,0),Vector3(.59*stride*s,0,0))
+			part=around(joints[1]*Vector3(s,1,1),Vector3(.59*stride*s,0,0))
 			part.origin.y+=maxf(stride*s*5,0.)
 		elif k.begins_with("Arm") or k.begins_with("Weapon"):
 			var s=-1 if k=="ArmL" or k=="WeaponL" else 1
 			var reach=(.81 if melee else .34)*atk if s>0 else .23*atk
 			var a=.31*stride*s-.91*skill-1.18*ult-reach+.32*wind
-			# 00 号奶龙肩轴在 y=35、半径 16，其余角色沿用 y=25 的旧肩位。
-			var shoulder=Vector3(16*s,35,0) if h==0 else Vector3(17*s,25,0)
+			var shoulder=joints[0]*Vector3(s,1,1)
+			if h==17 and s>0: a+=(.47 if combo!=2 else -.48)*atk
+			if h==18 and s>0: a+=.34*atk+.86*ult
+			if h==19: a+=.38*atk+.85*ult
 			part=upper*around(shoulder,Vector3(a,-.55*atk if melee and s>0 else .0,s*(.31*ult+.13*skill)))
 			if k=="Weapon" and h in [8,13] and action==2:
 				# Grip fixed to the palm. Turn the bore toward local +Z on the shot.
@@ -163,11 +187,21 @@ func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=fal
 					palm+=bore.z*(-2.8*kick)
 					bore=bore.rotated(bore.x,-.06*kick)
 				part=Transform3D(bore,palm-bore*grip)
-			if k=="Weapon" and melee:
+			if h==17 and k=="Weapon" and atk>0.:
+				var turn=lerpf(-1.15,1.30,phase) if combo!=2 else 0.
+				var tilt=-.85+phase*1.55 if combo==0 else (1.2*atk if combo==2 else -.1)
+				part=part*around(Vector3(14,24,4),Vector3(tilt,turn,0))
+			elif h==17 and k=="WeaponL":
+				part=part*around(Vector3(-14,24,4),Vector3(1.55,sin(t*30)*1.42,0))
+			elif h==19 and k=="Weapon":
+				part=part*around(Vector3(12,16,3),Vector3(lerpf(-1.15,1.45,phase) if action==2 else 2.2*ult,0,0))
+			elif h==19 and k=="WeaponL":
+				part=part*around(Vector3(-12,16,3),Vector3(1.1*ult,0,0))
+			elif k=="Weapon" and melee and not card:
 				part=part*around(Vector3(22,15,13),Vector3(.97*atk-.67*wind,0,.34*atk))
 		obj.transform=part*pair[1]
 		# 统一修正头大身扁：头部按比例缩小，躯干加宽，四肢拉长，保持原分件与肩轴。
-		if k!="Sleep" and k!="Extra" and k!="Collar":
+		if not card and k!="Sleep" and k!="Extra" and k!="Collar":
 			var fit=Vector3.ONE
 			match k:
 				"Head": fit=Vector3(.86,.86,.86)
@@ -176,3 +210,4 @@ func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=fal
 				"LegL","LegR": fit=Vector3(1.08,1.17,1.08)
 			obj.transform.basis=obj.transform.basis.scaled_local(fit)
 	item.mode=mode
+	item.golden=golden

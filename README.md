@@ -1,6 +1,6 @@
 # 潮汐乱斗 · Tide Arena
 
-Godot 4.7.2 制作的 3v3 局域网对战小游戏。19 名可选角色，单局 180 秒，击杀总数高的队伍获胜。支持单人试玩、机器人补位和多人联机。
+Godot 4.7.2 制作的 3v3 局域网对战小游戏。21 名可选角色，单局 180 秒，击杀总数高的队伍获胜。支持单人试玩、机器人补位和多人联机。
 
 [下载最新版](https://github.com/unionofblackbean/tide-arena/releases/latest) · [角色、设计者与技能](角色与数值.md) · [动作一览](Characters/review/states.png)
 
@@ -10,7 +10,7 @@ Godot 4.7.2 制作的 3v3 局域网对战小游戏。19 名可选角色，单局
 
 - Windows x64 下载 `TideArena.exe`，直接启动。
 - Android ARM64 下载 `TideArena.apk`。当前为调试签名测试版，包名为 `org.tidearena.characters0016`，可与早期原型并存。
-- 离线角色图鉴下载 `TideArena-Models.zip`。完整解压后打开 `gallery.html`，可切换五视图、普攻和轮廓差异，查看 17 名重制角色并取用 GLB。
+- 离线角色图鉴下载 `TideArena-Models.zip`。完整解压后打开 `gallery.html`，可切换五视图、普攻和轮廓差异，查看 21 名角色并取用 GLB。
 
 选择快速试玩即可与机器人对战。多人联机时，全员使用同一版游戏并连接同一局域网。房主创建房间，其余玩家填写房主的局域网 IPv4 加入。使用 UDP 27641，房主退出时房间结束。
 
@@ -30,7 +30,7 @@ godot --headless --path Arena --script checks.gd
 godot --headless --path Arena --script ../QA/duo_checks.gd
 ```
 
-[角色网格](Arena/actors) 配合 [游戏着色器与分件动作](Arena/actors/puppets.gd) 实现描边、光照和战斗姿势。17 人的建模脚本位于 Characters/teamA 至 teamD。神奈寒竹和雷米塔使用独立的游戏内绘制逻辑。角色侧背面根据正面图推定。
+[角色网格](Arena/actors) 配合 [游戏着色器与分件动作](Arena/actors/puppets.gd) 实现描边、光照和战斗姿势。奶龙和 17–20 号以选人卡为基准重建，见[五人对照图](Characters/review/cards.png)及 [Blender 构建脚本](Characters/teamE/cards/build.py)。其余模型的构建脚本位于 Characters/teamA 至 teamD。角色侧背面根据正面图推定。
 
 ![重制角色](Characters/review/roster.png)
 

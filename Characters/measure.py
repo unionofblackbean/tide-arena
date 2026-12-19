@@ -7,8 +7,11 @@ def mask(path): return Image.open(path).getchannel('A').point(lambda x:255 if x>
 def width(m,y):
  box=m.crop((0,y,m.width,y+1)).getbbox()
  return box[2]-box[0] if box else 0
+def rect(m):
+ l,t,r,b=m.getbbox()
+ return [l,t,r-l,b-t]
 rows={}
-for i in range(17):
+for i in range(21):
  a=mask(root/f'ref/{i:02}.png'); b=mask(folder/f'{i:02}_front.png')
  t,bot=a.getbbox()[1::2]
  height=bot-t
@@ -19,13 +22,11 @@ for i in range(17):
  both=ImageChops.darker(a,b)
  allpix=ImageChops.lighter(a,b)
  score=round(both.histogram()[255]/allpix.histogram()[255],4)
- rows[f'{i:02}']=dict(iou=score,width_diff=diffs,max_diff=max(map(abs,diffs)),ref=a.getbbox(),render=b.getbbox())
- if i==0:
-  # 00 号已重建为潮团：旧奶蛙原画只作历史对照，IoU 是"新旧差异"而非还原度。
-  # 本机无 PIL，实际重测与 00_diff.png 由 QA/silhouette00.gd（Godot Image）生成。
-  rows['00'].update(ref_kind='历史参考（旧奶蛙原画）')
+ rows[f'{i:02}']=dict(iou=score,width_diff=diffs,max_diff=max(map(abs,diffs)),ref=rect(a),render=rect(b))
+ if i==0 or i>=17:
+  rows[f'{i:02}'].update(ref_kind='2D 选人卡图')
  print(i,score,diffs)
  img=Image.new("RGB",a.size,"#162648")
  img.paste("#ff6a56",mask=a);img.paste("#2bbbff",mask=b);img.paste("#d0ddeb",mask=both)
  img.save(folder/f"{i:02}_diff.png")
-(folder/'silhouettes.json').write_text(json.dumps(rows,indent=2,ensure_ascii=False),encoding='utf-8')
+(folder/'silhouettes.json').write_text(json.dumps(rows,sort_keys=True,indent=2,ensure_ascii=False),encoding='utf-8')
