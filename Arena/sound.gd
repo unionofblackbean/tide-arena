@@ -21,7 +21,7 @@ var speech=AudioStreamPlayer.new()
 var lines={}
 var spoken_at=-5000
 func say(hero,event):
-	if hero!=18 or not lines.has(event) or AudioServer.is_bus_mute(AudioServer.get_bus_index(SFX_BUS)): return
+	if hero!=18 or event=="pick" or not lines.has(event) or AudioServer.is_bus_mute(AudioServer.get_bus_index(SFX_BUS)): return
 	var now=Time.get_ticks_msec()
 	if event=="a" and (speech.playing or now-spoken_at<4200): return
 	if event=="kill" and speech.playing: return
@@ -39,7 +39,7 @@ func _ready() -> void:
 			AudioServer.set_bus_name(AudioServer.bus_count-1, bus)
 	speech.bus=SFX_BUS
 	speech.volume_db=-7.0
-	for k in ["pick","a","e","q","death","kill","ready"]: lines[k]=load("res://audio/remi_%s.wav"%k)
+	for k in ["a","e","q","death","kill","ready"]: lines[k]=load("res://audio/remi_%s.wav"%k)
 	var limiter_exists := false
 	for i in AudioServer.get_bus_effect_count(0):
 		if AudioServer.get_bus_effect(0, i) is AudioEffectLimiter:
@@ -53,7 +53,9 @@ func _ready() -> void:
 	for event in EVENTS:
 		var samples: Array[AudioStream] = []
 		for hero in preload("res://roster.gd").DATA.size():
-			samples.append(load("res://audio/%02d_%s.wav" % [hero, event]))
+			var path="res://audio/%02d_%s.wav" % [hero, event]
+			if not ResourceLoader.exists(path): path="res://audio/16_%s.wav" % event
+			samples.append(load(path))
 		_clips[event] = samples
 	for event in ["win", "ui"]:
 		_clips[event] = [load("res://audio/%s.wav" % event)]

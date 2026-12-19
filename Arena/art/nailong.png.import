@@ -2,19 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c0b6r18cfirtr"
-path="res://.godot/imported/00_Chaotuan_BaseColor.png-61a9e226ca6873aaad460c04542e3564.ctex"
+uid="uid://va8fn3xo1nl"
+path="res://.godot/imported/nailong.png-ac5815a15ea8c7570a4b85da5652eb29.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "6eade1a3c3bf0fed380f8a9e0565710b"
 }
 
 [deps]
 
-source_file="res://actors/00_Chaotuan_BaseColor.png"
-dest_files=["res://.godot/imported/00_Chaotuan_BaseColor.png-61a9e226ca6873aaad460c04542e3564.ctex"]
+source_file="res://art/nailong.png"
+dest_files=["res://.godot/imported/nailong.png-ac5815a15ea8c7570a4b85da5652eb29.ctex"]
 
 [params]
 
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

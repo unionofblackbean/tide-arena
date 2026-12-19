@@ -2,7 +2,11 @@ extends "res://duo.gd"
 
 const TIMERS=["safe","reveal","hit","slow","stun","blind","ult","weaken","dodge","mist","bug","lag","buff","paving","drag","locked","rooted"]
 const PUBLIC=["id","hero","k","d","a","damage","bot"]
-const FULL=["p","aim","hp","maxhp","dead","shield","safe","hit","reveal","ult","buff","moving","action","time","seq","hitseq","ghost","stun","form","locked","lock_id","rooted"]
+const FULL=["p","aim","hp","maxhp","dead","shield","safe","hit","reveal","ult","buff","moving","action","time","seq","hitseq","ghost","stun","form","locked","lock_id","rooted","alt"]
+const TRI=19
+const PIDE=20
+const TRI_CORE_R=84.0
+const TRI_SLAM_R=150.0
 var rng=RandomNumberGenerator.new()
 var history=[[],[],[],[],[],[]]
 var accumulator=0.0
@@ -25,6 +29,8 @@ func init_hero(a):
 		a.extra={"combo":0,"last":-10.0,"tick":0.0,"power":false,"stock":0.0,"counter":0,"echo":0,"bonus":0,"marks":[0,0,0,0,0,0],"debt":[0,0,0,0,0,0],"phase":0,"until":0.0,"back":0.0,"swap":false,"guard":0.0,"protection":0.0}
 		if a.hero in [8,REMI]: a.charges=3
 		if a.hero==13: a.charges=20
+		if a.hero==TRI: _tri_init(a)
+		elif a.hero==PIDE: _pide_init(a)
 
 
 func snapshot(i):
@@ -35,6 +41,11 @@ func snapshot(i):
 		d.dead=b.dead if b.dead>0 else -1.0
 		if b.id==i or left<=0 or visible(players[i],b):
 			for k in FULL: d[k]=b[k]
+			var bn=0
+			if b.hero==PIDE:
+				for e2 in b.extra.get("balls",[]):
+					if float(e2)>elapsed: bn+=1
+			d["ball_n"]=bn
 			if b.id==i:
 				for k in ["cd","energy","charges","info","blind","mist","bug","lag","slow","weaken"]: d[k]=b[k]
 		roster.append(d)
@@ -45,14 +56,38 @@ func snapshot(i):
 	return [left,roster,shots,effects,scenery]
 
 func damage(a,b,n,kind="a"):
-	if allied(a.id,b.id) or b.dead>0 or b.ghost>0 or b.safe>0 or b.dodge>0 or n<=0: return 0
+	if b.dead>0 or b.ghost>0 or b.safe>0 or b.dodge>0 or n<=0: return 0
+	var ally=allied(a.id,b.id)
+	if ally:
+		if not (a.hero==PIDE and kind=="allyzap"): return 0
+		if b.hp<=1: return 0
+		var tiny=mini(b.hp-1,1)
+		b.hp-=tiny
+		b.hit=0.13
+		b.hitseq+=1
+		if a.hero==PIDE: kit_hit(a,b,tiny,kind)
+		return tiny
 	if b.weaken>0: n*=1.25
 	if b.hero==KANA and b.ult>0: n*=.74
 	if a.hero==KANA and a.ult>0 and kind=="a": n*=1.3
 	if a.hero==REMI and b.lock_id==a.id and b.locked>0 and kind in ["print","stamp"]: n*=1.15
+	# 皮德斐艾尔：敌方每层导电使其受到的伤害 +14%；环绕的球状闪电每次攻击协同造成 14% 额外伤害。
+	if a.hero==PIDE:
+		var st=int(b.extra.get("_cond",0))
+		if st>0: n*=1.+0.14*st
+		var active=0
+		for e in a.extra.get("balls",[]):
+			if float(e)>elapsed: active+=1
+		if active>0: n*=1.+0.14*active
+	# 麻痹：任何敌方单位的有效攻击命中都会触发 140% 易伤并消耗掉（队友的攻击同样生效）。
+	var para_hit=false
+	if float(b.extra.get("_para",0.))>elapsed and int(b.extra.get("_para_n",0))>0:
+		n*=1.4
+		para_hit=true
 	# FFA tuning after full-length bot matches.
 	if kind!="reflect":
-		n*=[1.03,0.95,1.0,1.07,0.91,0.86,1.06,1.0,0.97,1.12,1.12,1.04,1.08,1.11,1.12,1.0,1.06,1.,1.][a.hero]
+		n*=[1.03,0.95,1.0,1.07,0.91,0.86,1.06,1.0,0.97,1.12,1.12,1.04,1.08,1.11,1.12,1.0,1.06,1.,1.,1.04,1.0][a.hero]
+	var before=n
 	if kind!="reflect":
 		if b.hero<8: n=kit_defend(a,b,n,kind)
 		elif (b.hero in [9,10] and b.ult>0) or (b.hero==12 and b.extra.guard>elapsed):
@@ -64,10 +99,19 @@ func damage(a,b,n,kind="a"):
 		elif b.hero==12 and b.buff>0 and b.extra.protection<=elapsed:
 			b.extra.protection=elapsed+2.0
 			return 0
-	if n<=0: return 0
+	# 19 号重锤 60% 穿甲：无视 60% 减伤与 60% 护盾吸收。
+	var pen_part=0.0
+	if kind=="pen":
+		n=before-0.4*(before-n)
+		pen_part=n*0.6
+		n-=pen_part
+	if n+pen_part<=0: return 0
 	var blocked_dmg=minf(n,b.shield)
 	b.shield-=blocked_dmg
-	var dealt=mini(b.hp,roundi(n-blocked_dmg))
+	var dealt=mini(b.hp,roundi(n-blocked_dmg+pen_part))
+	if para_hit:
+		b.extra["_para_n"]=0
+		b.extra["_para"]=0.
 	b.hp-=dealt
 	a.damage+=dealt
 	# 只有真正扣到生命值才算进助攻贡献；护盾完全吸收时 dealt 为 0。
@@ -168,7 +212,9 @@ func tick(dt,inputs):
 		effects[j][1]-=dt
 		if effects[j][1]<=0: effects.remove_at(j)
 	for a in players:
-		for i in 3: a.cd[i]=maxf(0,a.cd[i]-dt*(0.6 if a.weaken>0 and a.slow>0 else 1.0))
+		var cond_rate=1.0
+		if a.extra.get("_cond_ally",false): cond_rate=1.+0.14*int(a.extra.get("_cond",0))
+		for i in 3: a.cd[i]=maxf(0,a.cd[i]-dt*(0.6 if a.weaken>0 and a.slow>0 else 1.0)*(cond_rate if i==0 else 1.0))
 		for key in TIMERS:
 			if a[key]>0: a[key]=maxf(0,a[key]-dt)
 		a.time+=dt
@@ -190,10 +236,24 @@ func tick(dt,inputs):
 				continue
 		var cmd=bot_input(a) if a.bot else inputs[a.id]
 		a.mult=1.0
+		# 皮德斐艾尔的超频与麻痹移速修正；到期自动清除。
+		if int(a.extra.get("_oc",0))>0:
+			if float(a.extra.get("_oc_t",0.))>elapsed: a.mult*=1.+0.14*int(a.extra._oc)
+			else: a.extra["_oc"]=0
+		if int(a.extra.get("_para_n",0))>0:
+			if float(a.extra.get("_para",0.))>elapsed: a.mult*=maxf(0.15,1.-0.14*int(a.extra._para_n))
+			else: a.extra["_para_n"]=0
 		a.hold=bool(cmd[2]&1)
 		a.moving=cmd[0].length_squared()>0.01 and a.stun<=0
+		# 科奇曼 Q：真实高度状态，登机离地上升，结束或被击落下降落地；其余角色高度回到地面。
+		if a.hero==1:
+			var goal=130.0 if a.ult>0 else 0.0
+			a.alt=move_toward(a.alt,goal,(165.0 if goal>a.alt else 250.0)*dt)
+		elif a.hero!=TRI:
+			a.alt=move_toward(a.alt,0.0,320.0*dt)
 		if a.hero<8: kit_step(a,dt)
-		elif a.hero>=KANA: duo_step(a,dt)
+		elif a.hero in [KANA,REMI]: duo_step(a,dt)
+		elif a.hero>=TRI: late_step(a,dt)
 		else: step_special(a,dt)
 		if a.stun>0 or a.dead>0: continue
 		if a.lag>0 and int(a.lag*5)%5==0: continue
@@ -210,7 +270,8 @@ func tick(dt,inputs):
 			if nearest!=null: a.aim=a.p.direction_to(nearest.p)
 			elif a.moving: a.aim=cmd[0].normalized()
 		for i in [2,1,0]:
-			if cmd[2] & (1<<i) and a.cd[i]<=0:
+			var ready_i=a.cd[i]<=0.0 or (a.hero==PIDE and i==0 and int(a.extra.get("enh",0))>0)
+			if cmd[2] & (1<<i) and ready_i:
 				if cast(a,i): break
 	for j in range(objects.size()-1,-1,-1):
 		var o=objects[j]
@@ -227,6 +288,10 @@ func tick(dt,inputs):
 func cast(a,i):
 	var ok=kit_cast(a,i) if a.hero<8 else special(a,i)
 	if not ok: return false
+	if i>0 and int(a.extra.get("_oc",0))>0 and float(a.extra.get("_oc_t",0.))>elapsed:
+		# 超频：每层提供一次免费释放技能机会。
+		a.extra["_oc"]=int(a.extra._oc)-1
+		a.cd[i]=0.0
 	if i==0 and a.hero in [0,1,2,4,5,7,9,12,14,16,KANA]: blade_buildings(a)
 	a.safe=0
 	a.reveal=0.0 if a.hero==10 and i==2 else 1.1
@@ -238,25 +303,28 @@ func cast(a,i):
 
 func advance(s,dt):
 	var a=players[s[2]]
+	var aerial=bool(s[8].get("air",false))
 	if a.hero<8: kit_projectile(s,dt)
 	if s[6]=="print" and s[8].focus>=0:
 		var b=players[s[8].focus]
 		if b.dead<=0: s[1]=s[0].direction_to(b.p)*26*TILE
 	var end=s[0]+s[1]*dt
 	s[4]-=dt
-	if s[4]<=0 or not Rect2(Vector2.ZERO,SIZE).has_point(end) or (not s[8].get("lob",false) and not clear_line(s[0],end)):
+	if s[4]<=0 or not Rect2(Vector2.ZERO,SIZE).has_point(end) or (not aerial and not s[8].get("lob",false) and not clear_line(s[0],end)):
 		if s[6]=="print": build(a,"scrap",s[0])
 		return true
 	s[0]=end
-	if wall_shot(a,s): return true
-	if intercept(s,end): return false
+	if not aerial and wall_shot(a,s): return true
+	if not aerial and intercept(s,end): return false
 
 	if a.hero==11 and s[6]=="bean" and s[4]<0.45:
 		for k in 5: shoot(a,s[1].rotated((k-2)*0.12),770,s[5]*0.24,320,"code",25,end)
 		return true
-	if kit_block(s): return true
+	if not aerial and kit_block(s): return true
 	for b in players:
 		if allied(b.id,a.id) or b.dead>0 or b.safe>0 or b.ghost>0 or end.distance_squared_to(b.p)>s[7]*s[7]: continue
+		# 真实高度：地面弹道从空中机体下方穿过；导弹/空中攻击可命中空中单位。
+		if b.get("alt",0.0)>44.0 and not aerial: continue
 		if s[8].has(b.id): continue
 		s[8][b.id]=true
 		if a.hero==12 and s[6]=="debt":
@@ -403,6 +471,8 @@ func beam(a,powered):
 func special(a,i):
 	if a.hero==KANA: return sword(a,i)
 	if a.hero==REMI: return printer(a,i)
+	if a.hero==TRI: return tri_cast(a,i)
+	if a.hero==PIDE: return pide_cast(a,i)
 	var x=a.extra
 	match a.hero:
 		8:
@@ -504,7 +574,7 @@ func special(a,i):
 				if a.charges<=0: return false
 				a.charges-=1
 				x.last=elapsed
-				shoot(a,a.aim.rotated(rng.randf_range(-0.075,0.075)),840,48,418)
+				shoot(a,a.aim.rotated(rng.randf_range(-0.075,0.075)),840,48,418,"a",14,a.p+a.aim*44.)
 				a.cd[0]=1.6 if not a.charges else (0.083 if a.buff>0 else 0.125)
 			elif i==1:
 				a.buff=3.5
@@ -523,12 +593,12 @@ func special(a,i):
 				for b in _cone(a,166,-0.1): damage(a,b,103)
 				a.cd[0]=0.39
 			elif i==1:
-				shoot(a,a.aim,765,206,556,"e",44)
+				shoot(a,_assist(a,a.aim,10.,780.),765,206,556,"e",44)
 				a.cd[1]=3.2
 			else:
 				if a.energy<100: return false
 				a.energy=0
-				shoot(a,a.aim,850,515,575,"q",67)
+				shoot(a,_assist(a,a.aim,10.,820.),850,515,575,"q",67)
 		15:
 			if i==0:
 				if a.ghost>0: dream_gain(a,23)
@@ -610,3 +680,294 @@ func fog_cast(a,i):
 				o.victim=b.id
 				o.next=0.7
 	return true
+
+# ── 19 号 TT275101：重锤（60% 穿甲）、一秒回溯、三叉戟蓄力飞天连锤 ──
+func _tri_init(a):
+	a.extra={"combo":0,"phase":0,"charge":0.0,"air":false,"tx":Vector2.ZERO}
+
+func _tri_pick(a):
+	var best=null
+	var best_score=9999.
+	for b in near(a.p,620.,a):
+		if not visible(a,b) or not clear_line(a.p,b.p) or b.get("alt",0.)>44.: continue
+		var ang=absf(a.aim.angle_to(a.p.direction_to(b.p)))
+		if ang>0.8: continue
+		var score=ang*520.+a.p.distance_to(b.p)*0.25
+		if score<best_score:
+			best_score=score
+			best=b
+	return best
+
+# 一秒回溯可选敌方或友方：按与准星方向的夹角挑最近目标，玩家手动瞄准优先。
+func _tri_locate(a):
+	var best=null
+	var best_ang=0.8
+	for b in players:
+		if b.id==a.id or b.dead>0 or b.get("alt",0.)>44.: continue
+		if a.p.distance_squared_to(b.p)>620.*620.: continue
+		if not visible(a,b) or not clear_line(a.p,b.p): continue
+		var ang=absf(a.aim.angle_to(a.p.direction_to(b.p)))
+		if ang<best_ang:
+			best_ang=ang
+			best=b
+	return best
+
+func _tri_aim_point(a):
+	var b=_tri_pick(a)
+	if b!=null: return b.p
+	return (a.p+a.aim*370.).clamp(Vector2.ONE*30,SIZE-Vector2.ONE*30)
+
+func tri_cast(a,i):
+	var x=a.extra
+	if i==0:
+		for b in _cone(a,150,0.02): damage(a,b,150,"pen")
+		a.cd[0]=0.95
+		fx(a.p+a.aim*82,72,TRI)
+	elif i==1:
+		a.cd[1]=10.
+		var b=_tri_locate(a)
+		if b!=null:
+			var h=history[b.id]
+			var pos=b.p
+			if h.size()>=11: pos=h[h.size()-11]
+			elif h.size()>0: pos=h[0]
+			_place(a,pos)
+			if not allied(a.id,b.id): b.rooted=maxf(b.rooted,0.5)
+			fx(a.p,76,TRI)
+		else:
+			_place(a,a.p+a.aim*220.)
+	else:
+		if a.ult>0: return false
+		a.ult=6.
+		a.cd[2]=12.
+		a.stun=0.
+		x.phase=1
+		x.charge=0.35
+		x.combo=0
+		x.air=true
+		x.tx=_tri_aim_point(a)
+		fx(a.p,92,TRI)
+	return true
+
+func _tri_land(a):
+	var x=a.extra
+	a.alt=0.
+	x.phase=0
+	var mult=1.+0.1*int(x.combo)
+	var dmg=roundi(220*mult)
+	var center=a.p
+	fx(center,TRI_SLAM_R,TRI,0.45)
+	# 先检查瞄准落点附近的核心目标：只有核心区出现有效命中，才展开周围 AOE。
+	var core=near(center,TRI_CORE_R,a)
+	core.sort_custom(func(u,v): return center.distance_squared_to(u.p)<center.distance_squared_to(v.p))
+	var hit=false
+	var primary=null
+	for b in core:
+		if b.get("alt",0.)>44.: continue
+		var pool0=b.hp+b.shield
+		damage(a,b,dmg,"slam")
+		if b.hp+b.shield<pool0:
+			hit=true
+			primary=b
+			break
+	if not hit:
+		# 落点附近没有有效目标：不展开 AOE，单纯边缘蹭到不算续连。
+		x.combo=0
+		a.ult=0.
+		x.air=false
+		a.cd[2]=12.
+		return
+	# 主目标有效命中后展开 AOE：范围内其余地面敌人也受到重击并被击退。
+	if primary!=null:
+		var push=primary.p-center
+		if push==Vector2.ZERO: push=a.aim
+		dash(primary,push.normalized()*78.)
+	for b in near(center,TRI_SLAM_R,a):
+		if b==primary or b.get("alt",0.)>44.: continue
+		var pool1=b.hp+b.shield
+		damage(a,b,dmg,"slam")
+		if b.hp+b.shield<pool1:
+			var push2=b.p-center
+			if push2==Vector2.ZERO: push2=a.aim
+			dash(b,push2.normalized()*78.)
+	x.combo=int(x.combo)+1
+	x.phase=1
+	x.charge=0.15
+	x.tx=_tri_aim_point(a)
+	# 原文为可无限续连直到 miss：每次有效命中刷新连锤窗口。
+	a.ult=6.
+	fx(a.p,70,TRI,0.22)
+
+func _tri_interrupt(b):
+	b.ult=0.
+	b.alt=0.
+	b.extra["phase"]=0
+	b.extra["combo"]=0
+	b.extra["air"]=false
+	b.cd[2]=4.
+	fx(b.p,112,TRI,0.4)
+
+func _tri_step(a,dt):
+	var x=a.extra
+	if a.ult>0:
+		a.stun=0.
+		a.slow=0.
+		if int(x.phase)==1:
+			a.alt=0.
+			x.charge=float(x.charge)-dt
+			if x.charge<=0:
+				x.phase=2
+				x.charge=0.30
+				x.tx=_tri_aim_point(a)
+				fx(a.p,70,TRI,0.22)
+		elif int(x.phase)==2:
+			a.alt=move_toward(a.alt,128.,520.*dt)
+			x.charge=float(x.charge)-dt
+			if x.charge<=0:
+				x.phase=3
+				x.charge=0.34
+		elif int(x.phase)==3:
+			if a.p.distance_to(x.tx)>10.: a.p=a.p.move_toward(x.tx,820.*dt)
+			a.alt=move_toward(a.alt,0.,620.*dt)
+			x.charge=float(x.charge)-dt
+			if x.charge<=0 and a.alt<=2.:
+				_tri_land(a)
+		a.info="三叉戟连击 ×%d"%int(x.combo) if a.ult>0 else "重锤 / 一秒回溯"
+	elif a.alt>0.:
+		a.alt=move_toward(a.alt,0.,560.*dt)
+		a.info="重锤 / 一秒回溯"
+
+# ── 20 号 皮德斐艾尔：导电、强化普攻、麻痹/超频与球状闪电 ──
+func _pide_init(a):
+	a.extra={"enh":0,"enh_n":0,"enh_hp":0,"balls":[],"charges":0}
+
+func _pide_target(a):
+	var best=null
+	var best_ang=0.95
+	for b in near(a.p,560.,a):
+		if not visible(a,b) or not clear_line(a.p,b.p): continue
+		var ang=absf(a.aim.angle_to(a.p.direction_to(b.p)))
+		if ang<best_ang:
+			best_ang=ang
+			best=b
+	if best!=null: return best
+	var ally_best=null
+	var ally_ang=0.5
+	for b in players:
+		if b.id!=a.id and allied(a.id,b.id) and b.dead<=0 and a.p.distance_to(b.p)<560.:
+			var ang2=absf(a.aim.angle_to(a.p.direction_to(b.p)))
+			if ang2<ally_ang:
+				ally_ang=ang2
+				ally_best=b
+	if ally_best!=null: return ally_best
+	return a
+
+func _pide_add_cond(a,b,n):
+	if allied(a.id,b.id):
+		var st=int(b.extra.get("_cond",0))
+		var base=float(b.extra.get("_cond_base",b.maxhp))
+		var ns=mini(14,st+n)
+		b.extra["_cond"]=ns
+		b.extra["_cond_base"]=base
+		b.extra["_cond_ally"]=true
+		var newmax=roundi(base*(1.+0.14*ns))
+		var d=newmax-b.maxhp
+		b.maxhp=newmax
+		b.hp=clampi(b.hp+d,1,b.maxhp)
+	else:
+		var st2=int(b.extra.get("_cond",0))
+		b.extra["_cond"]=mini(14,st2+n)
+		if not b.extra.get("_cond_ally",false): b.extra["_cond_ally"]=false
+
+func _pide_clear_cond(b):
+	var st=int(b.extra.get("_cond",0))
+	if b.extra.get("_cond_ally",false) and b.extra.has("_cond_base"):
+		var base=roundi(float(b.extra["_cond_base"]))
+		b.maxhp=base
+		b.hp=clampi(b.hp,1,b.maxhp)
+	b.extra["_cond"]=0
+	b.extra.erase("_cond_ally")
+	b.extra.erase("_cond_base")
+	return st
+
+func _pide_zap(a,b,ratio,st):
+	if allied(a.id,b.id):
+		if b.safe<=0 and b.dodge<=0: damage(a,b,1,"allyzap")
+	else:
+		damage(a,b,roundi(96.*ratio),"zap")
+	effects.append([a.p,0.16,0,PIDE,0.16,b.p])
+	if not (b.safe>0 or b.dodge>0): _pide_add_cond(a,b,st)
+	fx(b.p,42,PIDE,0.18)
+
+func _pide_enhanced(a,b):
+	var x=a.extra
+	var st=int(x.enh_n)
+	if allied(a.id,b.id):
+		b.shield+=float(x.enh_hp)
+		for k in st: x.balls.append(elapsed+14.)
+		if b.safe<=0 and b.dodge<=0:
+			damage(a,b,1,"allyzap")
+			damage(a,b,1,"allyzap")
+		effects.append([a.p,0.2,0,PIDE,0.2,b.p])
+		fx(b.p,92,PIDE,0.35)
+	else:
+		for k in 2+st: damage(a,b,roundi(96.*0.7),"enh")
+		effects.append([a.p,0.2,0,PIDE,0.2,b.p])
+		fx(b.p,86,PIDE,0.3)
+	x.enh=0
+	x.enh_n=0
+	x.enh_hp=0
+
+func pide_cast(a,i):
+	var x=a.extra
+	var b=_pide_target(a)
+	if b==null: return false
+	if i==0:
+		if int(x.enh)>0:
+			_pide_enhanced(a,b)
+			a.cd[0]=maxf(a.cd[0],0.5)
+		else:
+			_pide_zap(a,b,1.0,1)
+			a.cd[0]=0.9
+	elif i==1:
+		var before_max=int(b.maxhp)
+		var st=_pide_clear_cond(b)
+		var gained=maxi(0,before_max-int(b.maxhp))
+		if st<=0:
+			# 消耗失败：立即获得 1 次额外释放机会（不进 14 秒冷却）并强制叠 1 层导电。
+			_pide_add_cond(a,b,1)
+			a.cd[1]=0.0
+			fx(b.p,64,PIDE)
+		else:
+			x.enh=1
+			x.enh_n=st
+			# 记录消耗前这些导电层实际提供的最大生命增量，而非清层后整条最大生命。
+			x.enh_hp=gained
+			x.charges=mini(30,int(x.charges)+st)
+			a.cd[1]=14.
+			fx(b.p,84,PIDE)
+	else:
+		if int(x.charges)<14: return false
+		x.charges=int(x.charges)-14
+		if allied(a.id,b.id):
+			b.extra["_oc"]=int(b.extra.get("_oc",0))+1
+			b.extra["_oc_t"]=elapsed+14.
+		else:
+			b.extra["_para_n"]=int(b.extra.get("_para_n",0))+1
+			b.extra["_para_stacks"]=int(b.extra.get("_para_stacks",0))+1
+			b.extra["_para"]=elapsed+14.
+		fx(b.p,96,PIDE,0.4)
+		a.cd[2]=0.8
+	return true
+
+func _pide_step(a,dt):
+	var x=a.extra
+	var live=[]
+	for e in x.balls:
+		if float(e)>elapsed: live.append(e)
+	x.balls=live
+	a.info="导电强化 ×%d"%int(x.enh_n) if int(x.enh)>0 else "充能 %d / 30"%int(x.charges)
+
+func late_step(a,dt):
+	if a.hero==TRI: _tri_step(a,dt)
+	elif a.hero==PIDE: _pide_step(a,dt)

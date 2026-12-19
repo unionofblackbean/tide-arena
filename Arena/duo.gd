@@ -85,8 +85,9 @@ func printer(a,i):
 						best=alignment
 						guide=b.id
 			var hits={}
+			var ad=_assist(a,a.aim,10.,8.5*TILE)
 			for j in [-1,0,1]:
-				var s=shoot(a,a.aim.rotated(j*PI/24),26*TILE,84,8.5*TILE,"print",29)
+				var s=shoot(a,ad.rotated(j*PI/24),26*TILE,84,8.5*TILE,"print",29)
 				s[8]={"focus":guide,"volley":hits}
 		1:
 			a.cd[1]=9
@@ -188,7 +189,7 @@ func site_tick(o,dt):
 				for b in near(o.p,351,a):
 					if inside_square(b.p,o.p,o.r):
 						damage(a,b,165,"finish")
-						dash(b,o.p.direction_to(b.p)*TILE*1.5)
+						knock(b,o.p.direction_to(b.p)*TILE*1.5)
 				var giant=obj(a,"giant",o.p,12.,49)
 				giant.hp=1550
 				giant.next=.5

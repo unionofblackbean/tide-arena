@@ -45,9 +45,37 @@ func _area(a,p,r,n,kind="e"):
 func _cone(a,r,cosine=0.15):
 	var hits=[]
 	for b in near(a.p,r,a):
+		if b.get("alt",0.0)>44.0: continue
 		if (a.p.distance_to(b.p)<36 or a.aim.dot(a.p.direction_to(b.p))>=cosine) and clear_line(a.p,b.p):
 			hits.append(b)
 	return hits
+
+# 技能索敌辅助：只在准星附近存在可见且无遮挡的合适目标时微调方向；手动瞄准优先。
+func _assist(a,dir,deg=9.0,radius=640.0):
+	# 每个候选都与玩家最初的瞄准方向比较夹角，避免被前一个候选带偏。
+	var base=dir.normalized()
+	if base==Vector2.ZERO: return dir
+	var best_dir=base
+	var best=deg_to_rad(deg)
+	for b in near(a.p,radius,a):
+		if not visible(a,b) or not clear_line(a.p,b.p): continue
+		var d=a.p.direction_to(b.p)
+		var ang=absf(base.angle_to(d))
+		if ang<best:
+			best=ang
+			best_dir=d
+	return best_dir
+
+func _assist_target(a,dir,radius,spread=0.9):
+	var best=null
+	var best_ang=spread
+	for b in near(a.p,radius,a):
+		if not visible(a,b) or not clear_line(a.p,b.p): continue
+		var ang=absf(dir.angle_to(a.p.direction_to(b.p)))
+		if ang<best_ang:
+			best_ang=ang
+			best=b
+	return best
 
 func _place(a,p):
 	# Resolve the final point against walls, allowing a teleport across a wall.
@@ -101,25 +129,24 @@ func kit_cast(a,i):
 				a.cd[2]=16.
 		1:
 			if i==0:
-				var close=_cone(a,112)
 				if a.ult>0:
-					var s=shoot(a,a.aim,570,306,800,"a",34)
-					s[8].guide=target_id(a)
-					s[8].lob=true
+					_fire_missile(a)
 					a.cd[0]=1.2
-				elif not close.is_empty():
-					for b in close: damage(a,b,156)
-					a.cd[0]=0.55
-					fx(a.p+a.aim*70,54,1)
 				else:
-					var s=shoot(a,a.aim,730,160,535,"a",33)
-					s[8].bounce=3
-					s[8].lob=true
-					a.cd[0]=0.78
+					var close=_cone(a,112)
+					if not close.is_empty():
+						for b in close: damage(a,b,156)
+						a.cd[0]=0.55
+						fx(a.p+a.aim*70,54,1)
+					else:
+						var s=shoot(a,a.aim,730,160,535,"a",33)
+						s[8].bounce=3
+						s[8].lob=true
+						a.cd[0]=0.78
 			elif i==1:
 				var raid=obj(a,"raid",a.p,1.85,74.)
 				raid.start=a.p
-				raid.dir=a.aim
+				raid.dir=_assist(a,a.aim,8.,640.)
 				raid.index=0
 				raid.stops=[0,0,0,0,0,0]
 				a.cd[1]=14.
@@ -128,6 +155,8 @@ func kit_cast(a,i):
 				a.extra.flight=true
 				a.shield=320
 				a.cd[0]=0.
+				a.cd[2]=0.5
+				a.extra.pylon=1
 		2: return _frame_cast(a,i)
 		3:
 			if i==0:
@@ -174,6 +203,16 @@ func kit_cast(a,i):
 func target_id(a):
 	var b=target(a)
 	return b.id if b!=null else -1
+
+# 科奇曼 Q：从左右短翼挂架交替发射 AGM-114K，1.2 秒硬间隔；激光半主动自动跟踪准星附近可见敌人，无目标飞向跟踪点。
+func _fire_missile(a):
+	var x=a.extra
+	x.pylon=-int(x.get("pylon",1))
+	var dir=a.aim.normalized()
+	var lock=_assist_target(a,dir,560.,0.85)
+	var s=shoot(a,dir,660,215,1500,"missile",24,a.p+dir*36+dir.orthogonal()*x.pylon*46.)
+	s[8]={"air":true,"guide":lock.id if lock!=null else -1,"tx":a.p+dir*760.,"alt":maxf(60.,a.alt),"side":x.pylon}
+	fx(s[0],26,1,0.16)
 
 func _frame_cast(a,i):
 	var x=a.extra
@@ -249,7 +288,7 @@ func _blood_cast(a,i):
 		if a.ult>0: scale*=1.32
 		for b in _cone(a,147,-1.1 if x.combo==3 else 0.05):
 			damage(a,b,[69,75,104,149][x.combo]*scale)
-			if x.combo==3: dash(b,a.p.direction_to(b.p)*83)
+			if x.combo==3: knock(b,a.p.direction_to(b.p)*83)
 		var haste=1.3 if a.ult>0 else 1.
 		if x.pool>elapsed and a.p.distance_to(x.blood)<190: haste+=0.4
 		a.cd[0]=0.52/haste
@@ -388,7 +427,7 @@ func kit_step(a,dt):
 		x.ui=elapsed+0.12
 		match a.hero:
 			0: a.info="格挡中" if a.ult>0 else "奶蛋 ×%d"%_owned(a,"egg").size()
-			1: a.info="登机  %.1f 秒"%a.ult if a.ult>0 else "近肘击  远投球"
+			1: a.info=("空中  %.1f 秒"%a.ult if a.ult>0 else ("落地收伞" if a.alt>2. else "近肘击  远投球"))
 			2: a.info="终末解放" if a.ult>0 else "跃迁 ×%d"%a.charges
 			3: a.info="燃尽  %.1f 秒"%a.ult if a.ult>0 else "火焰弹"
 			4: a.info="不死领域" if a.ult>0 else "血刃  %d / 4"%(x.combo+1 if elapsed-x.last<=1.2 else 0)
@@ -502,7 +541,8 @@ func kit_defend(a,b,n,kind):
 							fx(a.p,65,0)
 				return n*0.5
 		1:
-			if b.ult>0 and kind=="a" and b.p.distance_to(a.p)<135: return 0
+			# Q 期间离地后仅投射物/空中单位可命中；地面近战与常规弹道从机体下方穿过。
+			if b.ult>0 and (b.get("alt",0.0)>44.0 or (kind=="a" and b.p.distance_to(a.p)<135)) and kind not in ["missile","reflect"]: return 0
 		2:
 			_offend(b,a,25 if kind=="a" else 40)
 			if n>=b.hp+b.shield:
@@ -637,7 +677,7 @@ func kit_object(o,dt):
 			if o.get("next",0.)<=o.age:
 				o.next=o.age+0.25
 				for b in near(o.p,o.r,a):
-					dash(b,b.p.direction_to(a.p)*14.)
+					knock(b,b.p.direction_to(a.p)*14.)
 					heal(a,damage(a,b,7,"q")*0.3)
 		"fire":
 			if o.next<=o.age:
@@ -660,7 +700,7 @@ func kit_object(o,dt):
 				for b in near(o.p,168,a):
 					if b.dodge<=0 and b.safe<=0:
 						b.aim=b.p.direction_to(o.p)
-						dash(b,b.aim*30.)
+						knock(b,b.aim*30.)
 						b.slow=maxf(b.slow,0.27)
 			if o.age>=o.pulse and o.stage>1:
 				o.pulse+=5.
@@ -700,6 +740,22 @@ func _bounce(s,except_id):
 
 func kit_projectile(s,dt):
 	var x=s[8]
+	if x.get("air",false) and x.has("alt"):
+		# 导弹：追踪准星锁定目标，丢失目标后转为惯导飞向跟踪点。
+		x.alt=maxf(0.,x.alt-120.*dt)
+		var speed=s[1].length()
+		var want=s[1].normalized()
+		var pt=x.tx
+		if x.guide>=0:
+			var gb=players[x.guide]
+			if gb.dead>0 or not visible(players[s[2]],gb) or s[0].distance_to(gb.p)>1200: x.guide=-1
+			else: pt=gb.p
+		if x.guide<0 and s[0].distance_to(pt)>48:
+			want=s[0].direction_to(pt)
+		var cur=s[1].angle()
+		var diff=wrapf(want.angle()-cur,-PI,PI)
+		s[1]=Vector2.RIGHT.rotated(cur+clampf(diff,-3.6*dt,3.6*dt))*speed
+		return
 	if x.get("guide",-1)>=0:
 		var b=players[x.guide]
 		var dir=s[0].direction_to(b.p)
@@ -712,6 +768,10 @@ func kit_projectile(s,dt):
 		s[4]=0.
 
 func kit_impact(a,b,s):
+	if s[6]=="missile":
+		for c in near(b.p,88,a):
+			if c.id!=b.id: damage(a,c,68,"missile")
+		fx(b.p,96,1,0.35)
 	if s[8].get("bounce",0)>0:
 		_bounce(s,b.id)
 	if a.hero==2 and s[8].has("orb"):

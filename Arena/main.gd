@@ -81,6 +81,9 @@ func _notification(what):
 	if what==NOTIFICATION_WM_CLOSE_REQUEST:
 		get_tree().auto_accept_quit=false
 		shutdown()
+	# 窗口失焦时收起记分板，避免按住 Tab 时切窗导致面板常驻。
+	elif what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		if board: close_board()
 
 func shutdown():
 	sound.silence()
@@ -170,7 +173,7 @@ func select_screen(path):
 		b.flat=true
 		b.focus_mode=Control.FOCUS_NONE
 		b.position=cell(i)
-		b.size=Vector2(146,120)
+		b.size=Vector2(128,112)
 		b.pressed.connect(select_hero.bind(i))
 		panel.add_child(b)
 	for i in 3:
@@ -353,10 +356,11 @@ func open_board():
 			c.set_meta("board_hidden",c.visible)
 			c.visible=false
 			c.disabled=true
-	if board_button==null:
+	# PC 端不提供右上角关闭叉：按住 Tab 显示、松开即关；触屏保留可点按的「收起」入口。
+	if board_button==null and touch:
 		var r=board_rect()
-		board_button=button("✕",r.end.x-90,r.position.y+14,72,62,INK,close_board)
-		board_button.add_theme_font_size_override("font_size",30)
+		board_button=button("收起",r.end.x-116,r.position.y+14,90,54,INK,close_board)
+		board_button.add_theme_font_size_override("font_size",22)
 
 func close_board():
 	if not board and board_button==null: return
@@ -496,9 +500,10 @@ func finish():
 		get_tree().create_timer(1).timeout.connect(shutdown)
 
 func _input(e):
-	# Tab 只在按下时切换一次，长按产生的重复事件忽略。
-	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_TAB:
-		toggle_board()
+	# PC：按住 Tab 才显示记分板，松开就关；长按重复事件忽略。
+	if e is InputEventKey and e.physical_keycode==KEY_TAB and not e.echo:
+		if e.pressed: open_board()
+		elif board: close_board()
 		get_viewport().set_input_as_handled()
 		return
 	if e.is_action_pressed("back") and mode!="menu":
@@ -664,7 +669,9 @@ func host_left():
 func ability(move:Vector2,aim:Vector2,mask:int):
 	submit(move,aim,mask)
 
-# Six bytes per visible shot. Only the host simulates collision and lifetime.
+# Eight bytes per visible shot: position, direction, owner/class, drawing kind and height.
+# Only the host simulates collision, hit and lifetime; clients only restore display shape.
+const SHOT_KINDS=["a","missile","bean","code"]
 func packet_for(i):
 	var data=game.snapshot(i)
 	# Compact visible combatants into a fixed field order.
@@ -672,24 +679,30 @@ func packet_for(i):
 		var a=data[1][p]
 		data[1][p]=NET_FIELDS.map(func(key):return a.get(key))
 	var buf=PackedByteArray()
-	buf.resize(data[2].size()*6)
+	buf.resize(data[2].size()*8)
 	var offset=0
 	for s in data[2]:
 		buf.encode_u16(offset,roundi(s[0].x))
 		buf.encode_u16(offset+2,roundi(s[0].y))
 		buf[offset+4]=roundi((s[1].angle()+PI)*255/TAU)
 		buf[offset+5]=s[2]*4+s[3]
-		offset+=6
+		var kind_id=SHOT_KINDS.find(str(s[6])) if s.size()>6 else 0
+		buf[offset+6]=kind_id if kind_id>=0 else 0
+		buf[offset+7]=clampi(roundi(float(s[8].get("alt",0.0))) if s.size()>8 and s[8] is Dictionary else 0,0,255)
+		offset+=8
 	data[2]=buf
 	return var_to_bytes(data).compress(FileAccess.COMPRESSION_DEFLATE)
 
 func unpack_shots(buf:PackedByteArray):
 	var shots=[]
-	for i in range(0,buf.size(),6):
+	for i in range(0,buf.size(),8):
 		var p=Vector2(buf.decode_u16(i),buf.decode_u16(i+2))
 		var dir=Vector2.RIGHT.rotated(buf[i+4]*TAU/255-PI)
-		shots.append([p,dir,buf[i+5]>>2,buf[i+5]&3])
+		var kind_id=buf[i+6]
+		var kind=SHOT_KINDS[kind_id] if kind_id<SHOT_KINDS.size() else "a"
+		var alt=float(buf[i+7])
+		shots.append([p,dir,buf[i+5]>>2,buf[i+5]&3,0.0,0,kind,0,{"alt":alt}])
 	return shots
 
 
-const NET_FIELDS=Battle.PUBLIC+Battle.FULL+["cd","energy","charges","info","blind","mist","bug","lag","slow","weaken"]
+const NET_FIELDS=Battle.PUBLIC+Battle.FULL+["cd","energy","charges","info","blind","mist","bug","lag","slow","weaken","ball_n"]

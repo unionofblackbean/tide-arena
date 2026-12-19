@@ -22,6 +22,8 @@ const HELD={
 	16:{"Weapon":[0]},
 	17:{"Weapon":[0],"WeaponL":[1]},
 	18:{"Weapon":[0,2],"WeaponL":[1]},
+	19:{"Weapon":[0,2],"WeaponL":[2]},
+	20:{"Weapon":[0,1,2]},
 }
 
 const GROUPS=["Weapon","WeaponL","WeaponSkill"]

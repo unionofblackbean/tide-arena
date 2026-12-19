@@ -24,15 +24,27 @@ func run():
 	var field=load("res://field.gd").new()
 	field.preview_only=true
 	room.add_child(field)
-	field.cam.size=192.
-	field.cam.position=Vector3(0,55,0)+field.cam.basis.z*400
-	var sheet=Image.create(7*200,17*138,false,Image.FORMAT_RGBA8)
+	field.cam.size=214.
+	field.cam.position=Vector3(0,46,0)+field.cam.basis.z*400
+	var sheet=Image.create(7*200,21*138,false,Image.FORMAT_RGBA8)
 	sheet.fill(Color("354e73"))
-	for i in 17:
+	for i in 21:
 		var normal
 		var idle
 		for j in 7:
 			var action=[0,1,2,3,4,0,0][j]
+			if i>=17:
+				field.hero(i,Vector2.ZERO,Vector2.DOWN,j==1,.11,action,.5,j==4,j==5,.15 if j==6 else 0.)
+				field.flush()
+				await RenderingServer.frame_post_draw
+				var pimg=room.get_texture().get_image()
+				var pb=pimg.get_used_rect()
+				verify(pb.size.y>30 and pb.position.y>=0 and pb.position.x>0 and pb.end.x<320 and pb.end.y<=220,[i,j,"procedural bounds",pb])
+				if j==0: normal=pimg
+				if j>0: verify(normal.get_data()!=pimg.get_data(),[i,j,"procedural pixels"])
+				pimg.resize(200,138,Image.INTERPOLATE_LANCZOS)
+				sheet.blend_rect(pimg,Rect2i(0,0,200,138),Vector2i(j*200,i*138))
+				continue
 			field.hero(i,Vector2.ZERO,Vector2.DOWN,j==1,.11,action,.5,j==4,j==5,.15 if j==6 else 0.)
 			field.flush()
 			var actor=field.puppets.pool[i][0]
@@ -55,8 +67,9 @@ func run():
 			if j>0: verify(normal.get_data()!=img.get_data(),[i,j,"pixels"])
 			img.resize(200,138,Image.INTERPOLATE_LANCZOS)
 			sheet.blend_rect(img,Rect2i(0,0,200,138),Vector2i(j*200,i*138))
-		field.flush()
-		verify(not field.puppets.pool[i][0].root.visible,[i,"pool"])
+		if i<17:
+			field.flush()
+			verify(not field.puppets.pool[i][0].root.visible,[i,"pool"])
 	verify(sheet.save_png(output+"states.png")==OK,"save")
 	for fade in [false,true]:
 		field.hero(5,Vector2.ZERO,Vector2.DOWN,false,0,0,1.,false,fade,0)
@@ -71,7 +84,7 @@ func run():
 	scene.chosen=14
 	scene.start()
 	scene.set_physics_process(false)
-	for ids in [[14,15,5,16,17,18],[0,1,2,3,4,6],[7,8,9,10,11,12],[13,13,17,18,15,14]]:
+	for ids in [[14,15,5,16,17,18],[0,1,2,3,4,6],[7,8,9,10,11,12],[13,13,17,18,15,14],[19,20,17,18,1,0]]:
 		scene.game=scene.Battle.new(ids)
 		scene.visual.clear()
 		for p in scene.game.players:

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d302gdu3ruj2"
-path="res://.godot/imported/chaotuan.png-70be68815a3c35c23854be03a80851dc.ctex"
+uid="uid://cq0yl77li5ow0"
+path="res://.godot/imported/00_Nailong_BaseColor.png-9eb0bbc83110de520cd9f613373375a5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/chaotuan.png"
-dest_files=["res://.godot/imported/chaotuan.png-70be68815a3c35c23854be03a80851dc.ctex"]
+source_file="res://actors/00_Nailong_BaseColor.png"
+dest_files=["res://.godot/imported/00_Nailong_BaseColor.png-9eb0bbc83110de520cd9f613373375a5.ctex"]
 
 [params]
 

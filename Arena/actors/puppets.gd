@@ -123,7 +123,7 @@ func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=fal
 	var lift=11*ult+7*skill+(3. if h in [2,15] else 0.)
 	var melee=h in [0,4,5,7,9,12,14,16]
 	var yaw=atan2(aim.x,aim.y)
-	root.transform=Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*factor),Vector3(p.x,0 if inspect_pose else 3.+lift,p.y))
+	root.transform=Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*factor),Vector3(p.x,0 if inspect_pose else 5.2+lift,p.y))
 	var upper=around(Vector3(0,14,0),Vector3(.12*atk-.08*wind,.37*atk if melee else -.11*atk,.07*stride))
 	upper.origin+=Vector3(0,rise,4*atk)
 	var pitch=0. if inspect_pose else (-.095 if preview else -.52)
@@ -149,7 +149,7 @@ func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=fal
 			var reach=(.81 if melee else .34)*atk if s>0 else .23*atk
 			var a=.31*stride*s-.91*skill-1.18*ult-reach+.32*wind
 			# 00 号奶龙肩轴在 y=35、半径 16，其余角色沿用 y=25 的旧肩位。
-			var shoulder=Vector3(16*s,35,0) if h==0 else Vector3(15*s,25,0)
+			var shoulder=Vector3(16*s,35,0) if h==0 else Vector3(17*s,25,0)
 			part=upper*around(shoulder,Vector3(a,-.55*atk if melee and s>0 else .0,s*(.31*ult+.13*skill)))
 			if k=="Weapon" and h in [8,13] and action==2:
 				# Grip fixed to the palm. Turn the bore toward local +Z on the shot.
@@ -157,8 +157,22 @@ func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=fal
 				var grip=Vector3(25,14,18) if h==8 else Vector3(26,14,16)
 				var bore=part.basis.slerp(Basis(Vector3.UP,-PI*.5),turn)
 				var palm=part*grip
+				if h==13:
+					# 端枪连射后坐：枪口上跳、枪身后挫。
+					var kick=maxf(0.,sin(phase*PI*9.))*turn
+					palm+=bore.z*(-2.8*kick)
+					bore=bore.rotated(bore.x,-.06*kick)
 				part=Transform3D(bore,palm-bore*grip)
 			if k=="Weapon" and melee:
 				part=part*around(Vector3(22,15,13),Vector3(.97*atk-.67*wind,0,.34*atk))
 		obj.transform=part*pair[1]
+		# 统一修正头大身扁：头部按比例缩小，躯干加宽，四肢拉长，保持原分件与肩轴。
+		if k!="Sleep" and k!="Extra" and k!="Collar":
+			var fit=Vector3.ONE
+			match k:
+				"Head": fit=Vector3(.86,.86,.86)
+				"Body": fit=Vector3(1.12,1.05,1.08)
+				"ArmL","ArmR","Weapon","WeaponL","WeaponSkill": fit=Vector3(1.05,1.09,1.05)
+				"LegL","LegR": fit=Vector3(1.08,1.17,1.08)
+			obj.transform.basis=obj.transform.basis.scaled_local(fit)
 	item.mode=mode

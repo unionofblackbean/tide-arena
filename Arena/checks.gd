@@ -14,6 +14,7 @@ func _initialize():
 					assert(actor.ghost>0)
 					continue
 			if h==12 and i==2: assert(battle.cast(actor,1))
+			if h==20 and i==2: actor.extra.charges=30
 			assert(battle.cast(actor,i),str([h,i]))
 			for j in 40: battle.tick(1.0/60,[])
 	print(Battle.R.DATA.size()*3," ability checks passed")

@@ -82,27 +82,77 @@ func terrain():
 		push("b",at(B.SIZE/2+Vector2.RIGHT.rotated(angle)*115,0.65),Vector3(10,0.5,41),"8e769a",Vector3(0,-angle,0))
 
 
-const SUIT=["ffcf38","7132a0","523b88","ffad21","ab2140","19655b","ed8a40","a1dfff","ba2649","80c6dd","743585","a42f2a","237ba7","ff65aa","c3abf4","8c97cb","344468","ff8629","e0edf4"]
-const HAIR=["fff15c","302240","352a55","ffb72c","ffccd1","153e40","fb974b","fff0d3","57daca","908698","aa5d36","fff4d6","1c394f","ff77c4","dabafe","9199cd","293457","ff892d","374459"]
+const SUIT=["ffcf38","7132a0","523b88","ffad21","ab2140","19655b","ed8a40","a1dfff","ba2649","80c6dd","743585","a42f2a","237ba7","ff65aa","c3abf4","8c97cb","344468","ff8629","e0edf4","c57a33","e2352e"]
+const HAIR=["fff15c","302240","352a55","ffb72c","ffccd1","153e40","fb974b","fff0d3","57daca","908698","aa5d36","fff4d6","1c394f","ff77c4","dabafe","9199cd","293457","ff892d","374459","d9b06a","ffd63b"]
 var fade=1.0
 
 func part(k,p,size,col,rot=Vector3.ZERO):
 	push(k,p,size,col,rot,fade)
 
-func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,sheathed=false):
+# 科奇曼 Q：RAH-66 隐身直升机（蓝青座舱、紫黑折面机身、单主旋翼、涵道尾桨、短翼挂架、三管机炮与起落架）。
+func aircraft(p,aim,t,alt_,live):
+	var yaw=atan2(aim.x,aim.y)
+	var sh=p+Vector2(-alt_*0.24,alt_*0.32)
+	disk(sh,26.0*(1.0-alt_/300.0),"090616",2.4,.5)
+	local_frame=pivot(at(p,alt_+18.),Vector3(0,yaw,0))
+	var blue="5fe7ff"; var dark="140d20"; var body="281a3a"; var hi="5f3f86"; var cold="3b275a"; var orange="f0a53e"
+	part("b",Vector3(0,6,-2),Vector3(34,26,104),body)
+	part("b",Vector3(0,20,-4),Vector3(30,10,88),hi)
+	part("b",Vector3(0,-6,2),Vector3(28,16,76),dark)
+	part("b",Vector3(0,10,34),Vector3(30,17,22),cold,Vector3(.18,0,0))
+	part("s",Vector3(0,22,18),Vector3(23,17,38),blue)
+	part("s",Vector3(0,21,30),Vector3(17,11,17),"b8f8ff",Vector3(.3,0,0))
+	part("b",Vector3(0,22,-2),Vector3(22,14,18),dark)
+	part("s",Vector3(0,26,-20),Vector3(21,14,30),"8fdcf0",Vector3(-.12,0,0))
+	part("b",Vector3(0,8,52),Vector3(12,10,14),orange)
+	part("d",Vector3(0,8,62),Vector3(4,4,17),"d8dde0",Vector3(PI/2,0,0))
+	part("d",Vector3(0,-8,44),Vector3(13,13,13),dark,Vector3(PI/2,0,0))
+	for k in [-1,0,1]: part("d",Vector3(k*4,-8,58),Vector3(2.5,13,2.5),"c1c7ca",Vector3(PI/2,0,0))
+	if alt_<62.:
+		for k in [-1,1]:
+			part("d",Vector3(k*14,-18,16),Vector3(4,10,4),hi,Vector3(0,0,k*.2))
+			part("d",Vector3(k*17,-23,16),Vector3(7,8,7),dark,Vector3(PI/2,0,0))
+			part("d",Vector3(k*10,-15,-24),Vector3(6,7,6),dark,Vector3(PI/2,0,0))
+	for k in [-1,1]:
+		part("b",Vector3(k*26,2,-2),Vector3(34,7,26),body,Vector3(0,0,k*.06))
+		part("b",Vector3(k*40,2,-2),Vector3(8,5,16),orange)
+		for j in [-1,1]:
+			part("b",Vector3(k*34,2,-2+j*7),Vector3(5,8,5),dark)
+			part("d",Vector3(k*34,-5,-2+j*7),Vector3(5,4,17),hi,Vector3(PI/2,0,0))
+	part("b",Vector3(0,12,-62),Vector3(13,13,62),dark)
+	part("b",Vector3(0,22,-86),Vector3(5,28,22),body,Vector3(.35,0,0))
+	part("b",Vector3(0,8,-96),Vector3(20,14,14),cold,Vector3(-.25,0,0))
+	part("r",Vector3(0,22,-90),Vector3(19,26,19),hi,Vector3(PI/2,0,0))
+	part("d",Vector3(0,22,-90),Vector3(15,2,15),dark,Vector3(PI/2,0,0))
+	for j in 4: part("b",Vector3(0,22,-90),Vector3(15,2,2),cold,Vector3(0,t*26+j*PI/4,0))
+	part("d",Vector3(0,36,2),Vector3(5,16,5),hi,Vector3(PI/2,0,0))
+	part("s",Vector3(0,46,2),Vector3.ONE*9,orange)
+	var spin=t*(34. if live else 2.)
+	for j in 2:
+		part("b",Vector3(0,46,2),Vector3(8,3,164),dark,Vector3(0,spin+j*PI/2,0))
+		if live and alt_>60.:
+			for q in 4:
+				var ra=spin+j*PI/2
+				part("b",Vector3(sin(ra)*q*18,46,2+cos(ra)*q*18),Vector3(6,1,22),body,Vector3(0,ra,0))
+	for k in [-1,1]:
+		part("b",Vector3(k*17.5,7,10),Vector3(1,5,36),WHITE)
+		part("b",Vector3(k*17.6,7,10),Vector3(1.2,2,30),dark)
+	part("b",Vector3(0,-14,-8),Vector3(10,3,30),cold)
+	if live and alt_>20.:
+		part("s",Vector3(0,4,-30),Vector3(15,12,18),"ffb04a")
+		part("s",Vector3(0,4,-42-6*sin(t*30)),Vector3(9,8,20),"ff7a2f")
+	local_frame=Transform3D.IDENTITY
+
+func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,sheathed=false,alt_=0.0):
 	if h>=0 and h<17:
 		puppets.preview=preview_only
-		puppets.pose(self,h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor,sheathed)
+		if not (h==1 and alt_>=40.0 and not preview_only):
+			puppets.pose(self,h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor,sheathed)
 		if form and h==2:
 			ring(p,34,"e292ff",96)
-		if form and h==1:
-			local_frame=pivot(at(p,15),Vector3(0,atan2(aim.x,aim.y),0))
-			fade=.61 if hidden else 1.
-			part("s",Vector3(0,15,0),Vector3(85,45,98),"544b7d")
-			part("s",Vector3(0,21,30),Vector3(69,34,57),"4e9fc7")
-			part("b",Vector3(0,86,0),Vector3(159,5,12),DARK,Vector3(0,t*20,0))
-			part("d",Vector3(0,72,-15),Vector3(10,26,10),GOLD)
-			local_frame=Transform3D.IDENTITY
+		if h==1 and (form or alt_>0.5):
+			fade=.85 if hidden else 1.
+			aircraft(p,aim,t,alt_,form)
 			fade=1.
 		return
 	# 程序建模的 17/18 号同样按招式窗口显示手持物。
@@ -111,22 +161,22 @@ func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,s
 	var hair=HAIR[h]
 	var stride=sin(t*15)*float(walk)
 	var bounce=absf(stride)*4+sin(t*4)*1.5
-	var cast=sin(phase*PI)
+	var cast=0. if phase<=0. or phase>=1. else sin(phase*PI)
 	var atk=cast if action==2 else 0.
 	var skill=cast if action==3 else 0.
 	var ult=cast if action==4 else 0.
-	var melee=h in [0,4,7,9,12,14,16,17]
+	var melee=h in [0,4,7,9,12,14,16,17,19]
 	var yaw=atan2(aim.x,aim.y)
-	var body=pivot(at(p,4+11*ult+7*skill),Vector3(0,yaw,0))
+	var body=pivot(at(p,8+11*ult+7*skill),Vector3(0,yaw,0))
 	body.basis=body.basis.scaled_local(Vector3.ONE*scale_factor)
 	local_frame=body
 	fade=0.61 if hidden else 1.
 	for k in [-1,1]:
-		part("s",Vector3(k*10,6+maxf(0,stride*k*7),stride*k*10),Vector3(17,15,24),DARK)
-		part("b",Vector3(k*10,7+maxf(0,stride*k*7),stride*k*10+7),Vector3(15,9,12),color)
-	local_frame=body*pivot(Vector3(0,26+bounce,atk*6),Vector3(.1+atk*.22,atk*.42 if melee else 0,stride*.08))
+		part("s",Vector3(k*10,8+maxf(0,stride*k*7),stride*k*10),Vector3(18,20,25),DARK)
+		part("b",Vector3(k*10,9+maxf(0,stride*k*7),stride*k*10+7),Vector3(16,10,13),color)
+	local_frame=body*pivot(Vector3(0,30+bounce,atk*6),Vector3(.1+atk*.22,atk*.42 if melee else 0,stride*.08))
 	var trunk=local_frame
-	part("s",Vector3.ZERO,Vector3(36,38,33),color)
+	part("s",Vector3.ZERO,Vector3(40,40,35),color)
 	if h==1:
 		for k in [-1,1]:
 			part("b",Vector3(k*5,4,16),Vector3(5,12,3),GOLD)
@@ -165,8 +215,25 @@ func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,s
 			part("b",Vector3(k*15,-14,0),Vector3(14,6,30),GOLD)
 		part("b",Vector3(-11,-20,10),Vector3.ONE*10,"bc14fe")
 	if h==7 and not form: part("r",Vector3(0,12,0),Vector3(69,80,69),"91edff")
-	local_frame=trunk*pivot(Vector3(0,28,0),Vector3((-.17 if preview_only else -.52)+sin(t*4)*.05,-.18*atk,skill*.25))
+	if h==19:
+		part("b",Vector3(0,4,0),Vector3(34,30,30),"6d4a2e")
+		for k in [-1,1]:
+			part("b",Vector3(k*20,10,0),Vector3(12,11,27),GOLD)
+			part("b",Vector3(k*20,10,12),Vector3(10,8,7),"43d5ff")
+		part("b",Vector3(0,2,17),Vector3(18,10,4),GOLD)
+		part("b",Vector3(0,0,-19),Vector3(33,29,9),"4d3524")
+	if h==20:
+		# 红色紧身衣、白色胸口与黄色闪电标志、背后白色短披风
+		part("s",Vector3(0,2,0),Vector3(32,30,28),"e2352e")
+		part("b",Vector3(0,4,15),Vector3(22,18,6),"fbf7ee")
+		part("b",Vector3(0,1,19),Vector3(6,11,3),"ffd63b",Vector3(0,0,-.35))
+		part("b",Vector3(3,6,19),Vector3(10,4,3),"ffd63b",Vector3(0,0,.75))
+		part("s",Vector3(0,0,-15),Vector3(36,32,8),"fbf7ee")
+		part("d",Vector3(0,-9,0),Vector3(34,4,30),"fbf7ee")
+	local_frame=trunk*pivot(Vector3(0,30,0),Vector3((-.17 if preview_only else -.52)+sin(t*4)*.05,-.18*atk,skill*.25))
 	var head=local_frame
+	head.basis=head.basis.scaled_local(Vector3(.84,.84,.84))
+	local_frame=head
 	if h==18:
 		part("b",Vector3.ZERO,Vector3(58,45,44),"47546a")
 		part("b",Vector3(0,0,20),Vector3(54,42,11),"adbacc")
@@ -181,6 +248,28 @@ func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,s
 		part("b",Vector3(0,26,14),Vector3(12,14,7),"ff234d",Vector3(0,0,.785))
 		part("b",Vector3(0,36,0),Vector3(6,19,7),GOLD,Vector3(0,0,-.4))
 		for j in 4: part("b",Vector3(15+5*(j%2),14+5*(j/2),28),Vector3(5,5,3),"d927ff" if j in [0,3] else DARK)
+	elif h==19:
+		# 方块骑士：棕发、方形面甲、蓝青护目镜
+		part("b",Vector3.ZERO,Vector3(46,42,44),"6d4a2e")
+		part("b",Vector3(0,12,2),Vector3(48,15,46),"4d3524")
+		part("b",Vector3(0,-8,17),Vector3(40,18,12),"d9a87a")
+		for k in [-1,1]:
+			part("b",Vector3(k*10,2,25),Vector3(7,5,3),"2a2030")
+			part("b",Vector3(k*23,6,0),Vector3(6,18,22),"8a5a33")
+		part("b",Vector3(0,-13,24),Vector3(14,3,2),"8a5a33")
+		part("b",Vector3(0,23,10),Vector3(9,7,9),"43d5ff")
+	elif h==20:
+		# 闪电英雄：红色头套、白色大眼罩、黑色山羊胡、头顶黄色闪电与白色耳罩
+		part("s",Vector3(0,2,0),Vector3(50,44,46),"e2352e")
+		for k in [-1,1]:
+			part("s",Vector3(k*11,5,27),Vector3(13,16,8),"fbf7ee")
+			part("s",Vector3(k*11,3,32),Vector3(4,5,2),DARK,Vector3(0,0,k*.15))
+			part("c",Vector3(k*26,4,0),Vector3(8,16,14),"fbf7ee")
+		part("b",Vector3(0,-9,27),Vector3(10,6,5),"2b2320")
+		part("b",Vector3(0,-16,26),Vector3(5,9,4),"2b2320")
+		part("b",Vector3(-2,23,2),Vector3(8,16,6),"ffd63b",Vector3(0,0,.5))
+		part("b",Vector3(3,36,2),Vector3(8,16,6),"ffd63b",Vector3(0,0,-.55))
+		part("b",Vector3(14,-9,26),Vector3(3,7,3),"fbf7ee")
 	else:
 		part("b" if h in [2,9,15] else "s",Vector3.ZERO,Vector3(54,48,50),hair)
 		var skin="ffd1a1"
@@ -245,12 +334,12 @@ func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,s
 		var sway=k*(.3-atk*.8) if melee else 0
 		# 18 号 E 用左手控制装置，抬手到胸前才看得见装置本身；收招后随道具收起。
 		if h==18 and k<0 and held.WeaponL: lift=-.35
-		local_frame=trunk*pivot(Vector3(k*19,6,0),Vector3(lift,sway,k*ult*.5))
-		part("s",Vector3(0,-4,5),Vector3(14,17,21),color)
+		local_frame=trunk*pivot(Vector3(k*(21 if h>=17 else 19),8,0),Vector3(lift,sway,k*ult*.5))
+		part("s",Vector3(0,-4,5),Vector3(14,17,21) if h<17 else Vector3(16,19,23),color)
 		part("s",Vector3(0,-5,15+atk*10),Vector3.ONE*(22 if h==0 else 14),GOLD if h==0 else DARK)
 		if h==2:
 			for j in (2 if form else 1): part("b",Vector3(k*9,j*18-9,atk*17),Vector3.ONE*15,hair)
-		if k<0 and h not in [5,7,17,18]: continue
+		if k<0 and h not in [5,7,17,18,19,20]: continue
 		local_frame=local_frame*pivot(Vector3(0,-4,17+atk*9),Vector3(0,-k*.19,0))
 		match h:
 			17:
@@ -286,6 +375,30 @@ func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,s
 						part("b",Vector3(j*6,-2,23),Vector3(1,21,1),WHITE)
 						part("b",Vector3(0,j*6-2,23),Vector3(20,1,1),WHITE)
 					part("b",Vector3(-7,-10,24),Vector3(6,5,1),"ff3947")
+			19:
+				if k>0:
+					if not held.Weapon: continue
+					var hsw=lerpf(-1.15,1.45,phase) if action==2 else (cast*2.2 if action==4 else 0.)
+					local_frame=local_frame*pivot(Vector3(0,0,8),Vector3(hsw,0,0))
+					part("b",Vector3(0,0,6),Vector3(6,36,6),"8a5a33")
+					part("b",Vector3(0,0,27),Vector3(36,27,34),"59606e")
+					part("b",Vector3(0,0,45),Vector3(40,8,38),GOLD)
+					part("b",Vector3(0,0,35),Vector3(31,22,4),"8a9290")
+					part("b",Vector3(0,0,46),Vector3(10,10,5),"43d5ff")
+				else:
+					if not held.WeaponL: continue
+					var tsw=cast*1.1 if action==4 else 0.
+					local_frame=local_frame*pivot(Vector3(0,0,8),Vector3(tsw,0,0))
+					part("b",Vector3(0,0,5),Vector3(7,8,52),"9a6a2f")
+					part("b",Vector3(0,0,31),Vector3(15,6,5),GOLD)
+					for j in [-1,0,1]:
+						part("b",Vector3(j*6,0,58),Vector3(4,4,28),"c9d4dd")
+						part("c",Vector3(j*6,0,73),Vector3(5,5,11),"8efcff",Vector3(PI/2,0,0))
+			20:
+				if not held.Weapon: continue
+				part("s",Vector3(0,0,8),Vector3(16,16,16),"fbf7ee")
+				part("c",Vector3(0,0,18),Vector3(10,10,10),"e2352e")
+				part("b",Vector3(0,0,24+atk*8),Vector3(6,11,3),"ffd63b",Vector3(0,0,t*6))
 			1:
 				part("s",Vector3(0,3,6),Vector3.ONE*27,"ff8335")
 				part("r",Vector3(0,3,6),Vector3(28,25,28),DARK,Vector3(.5,0,.55))
@@ -335,6 +448,27 @@ func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,s
 	fade=1.0
 
 
+
+const GLYPH={"0":["111","101","101","101","111"],"1":["010","110","010","010","111"]}
+func _glyph(bit:int,center:Vector3,col:String):
+	var rows=GLYPH["1" if bit else "0"]
+	for r in 5:
+		for c in 3:
+			if rows[r][c]=="1":
+				var pos=center+Vector3((c-1)*4.8,0,(r-2)*5.2)
+				# 深色描边底板垫在笔画后，草地或亮色地形上也能读出空心 0 与 1。
+				push("b",pos+Vector3(0,-1.0,0),Vector3(4.7,2.1,4.7),"07130f",Vector3.ZERO,.78)
+				push("b",pos,Vector3(3.8,2.9,4.2),col,Vector3.ZERO,.98)
+
+# 石页 Q 双石位置：两块石头相隔 180°、半径 58，随时间持续绕石页旋转并随他移动。
+func rock_positions(p,t):
+	var orbit=t*3.2
+	var out=[]
+	for j in [-1,1]:
+		var ang=orbit+(PI if j>0 else 0.0)
+		out.append(p+Vector2.RIGHT.rotated(ang)*58.0)
+	return out
+
 func team_color(i,me):
 	return "73ff50" if i==me else ("42caff" if B.allied(i,me) else "ff535e")
 
@@ -357,6 +491,8 @@ func sync(view):
 		var c=team_color(b.id,me)
 		var hiding=game.hidden(b)
 		disk(p+Vector2(12,5),33,"160e2e",2.3,.52)
+		var alt=float(b.get("alt",0.0))
+		if b.hero==1 and alt>44.: disk(p,33,"160e2e",2.3,.52)
 		disk(p,36,c,3,.44)
 		ring(p,37,c,4)
 		if b.hero==13 and b.ult>0: area(p,215,"ff46c9",t)
@@ -367,10 +503,61 @@ func sync(view):
 					var q=p+Vector2.RIGHT.rotated(t*4+k*PI-j*.14)*91
 					push("s",at(q,32+14*sin(t*5-j*.32)),Vector3.ONE*(22-2*j),"66edff" if k else "53e780")
 		if b.hero==9 and b.ult>0:
-			for j in [-1,1]: push("b",at(p+Vector2(53*j,0),28),Vector3(33,56,33),"9298bc")
+			# 双石护体：两块石头一前一后绕石页持续环绕，位置每帧跟随本人；Q 挡伤结束（ult 归零）时一起收掉。
+			var orbit=t*3.2
+			var rps=rock_positions(p,t)
+			for j in 2:
+				var ang=orbit+(PI if j>0 else 0.0)
+				var q=rps[j]
+				var by=30.0+sin(t*5.0+ang)*5.0
+				disk(q+Vector2(5,4),16,"160e2e",2.0,.4)
+				push("b",at(q,by),Vector3(36,54,32),"8b92b8",Vector3(0,-ang+j*.35,.08*j))
+				push("s",at(q,by+18),Vector3(11,9,9),"c9cee4",Vector3(0,t*2+j,0))
+				push("s",at(q,by-5),Vector3(6,7,17),"5b6187",Vector3(0,ang*2+j,0),.9)
+				ring(q,19,"ffd35e",3,.32)
 		var phase=minf(1,b.time/[1.0,1.0,.32,.52,.75][b.action])
 		# 17 号格挡姿态不再覆盖动作：buff 期间重新普攻时按最近一次实际释放的招式显示。
-		hero(b.hero,p,b.aim,b.moving,t,b.action,phase,b.ult>0 or (b.hero==13 and b.buff>0),hiding or b.ghost>0,b.hit,1.0,b.form,b.hero==12 and b.buff>0)
+		hero(b.hero,p,b.aim,b.moving,t,b.action,phase,b.ult>0 or (b.hero==13 and b.buff>0),hiding or b.ghost>0,b.hit,1.0,b.form,b.hero==12 and b.buff>0,alt)
+		if b.hero==13 and b.action==2 and phase<.9:
+			var mz=p+b.aim*52
+			push("s",at(mz,46),Vector3.ONE*(13+5*sin(t*66)),"ffe66b",Vector3(0,0,t*30),.85)
+			push("s",at(mz+b.aim*8,46),Vector3.ONE*(7+3*sin(t*50)),"ff9f3a",Vector3(0,0,-t*20),.7)
+		if b.hero==11 and b.ult>0:
+			# 大招全程：多列「01010101」像素数字从高空持续降落到地面并扩散落地环，不依赖命中。
+			var rain_spots=[Vector2(-255,-150),Vector2(125,-175),Vector2(-230,125),Vector2(175,130)]
+			for si in rain_spots.size():
+				var g2=p+rain_spots[si]
+				var fall=fmod(t*(.52+.04*si)+si*.27,1.0)
+				var yy=lerpf(238.,14.,fall)
+				ring(g2,27,"6dff9c",3,.3+.18*sin(t*8+si))
+				if fall>.82:
+					var kk=(fall-.82)/.18
+					ring(g2,24.+kk*58.,"c6ffd6",4,.42*(1.-kk))
+					push("r",at(g2,2.0),Vector3(26.+kk*70.,14,26.+kk*70.),"7dff9c",Vector3.ZERO,.5*(1.-kk))
+				for ci in 8:
+					var bit=(ci+si)%2
+					var cx=g2.x+(ci-3.5)*24.5
+					var col="d8ffe4" if bit else "55ff9a"
+					_glyph(bit,Vector3(cx,yy,g2.y),col)
+				# 落地面留一圈数字残影，表明落点位置
+				push("s",at(g2+Vector2(0,2),1.2),Vector3(9,2,9),"8dffae",Vector3.ZERO,.45)
+		if b.hero==20:
+			# 客户端快照没有 extra，只从 ball_n 读取绘制数量；本地则按 extra.balls 剩余时间过滤。
+			var ball_n=0
+			var ex=b.get("extra",{})
+			if ex is Dictionary and ex.get("balls",[]) is Array and b.has("extra"):
+				for e in ex["balls"]:
+					if float(e)>game.elapsed: ball_n+=1
+			else:
+				ball_n=int(b.get("ball_n",0))
+			for bi in ball_n:
+				var ang=t*3.2+TAU*float(bi)/float(maxi(1,ball_n))
+				var q=p+Vector2.RIGHT.rotated(ang)*62
+				var by=42+sin(t*7+float(bi)*1.9)*6
+				push("s",at(q,by),Vector3.ONE*15,"8df3ff",Vector3(t+bi*.7,t+bi,0))
+				push("r",at(q,by),Vector3(19,19,19),"ffd257",Vector3(t*2+bi,t,0),.65)
+				push("s",at(q,by),Vector3.ONE*7,WHITE,Vector3.ZERO,.8)
+		if b.hero==19 and b.ult>0: ring(p,150,"ffd35e",5,.5)
 		if b.locked>0:
 			for j in 4:
 				push("b",at(p+Vector2(33 if j%2 else -33,33 if j>1 else -33),34),Vector3(3,68,3),"45ecff")
@@ -381,7 +568,7 @@ func sync(view):
 					var q=p+b.aim.rotated(-PI/2+j*PI/20)*115
 					push("s",at(q,25+sin(t*18+j*.2)*9),Vector3.ONE*12,"ffcf60" if j%2 else WHITE)
 		if b.safe>0 or b.shield>0: push("s",at(p,37),Vector3.ONE*96,"93e5ff",Vector3.ZERO,.17)
-		if b.action==2 and phase<.8 and b.hero in [0,4,5,7,9,12,14,16,17]:
+		if b.action==2 and phase<.8 and b.hero in [0,4,5,7,9,12,14,16,17,19]:
 			for j in 7:
 				var d=b.aim.rotated(-1.2+phase*3.1-j*.105)
 				push("s",at(p+d*77,31),Vector3.ONE*(13-j),R.TINT[b.hero])
@@ -393,12 +580,36 @@ func sync(view):
 		var c=R.TINT[h]
 		var y=41+5*s[3]
 		var size=9+s[3]*3
+		if s[6]=="missile":
+			# AGM-114K：细长弹体、橄榄灰涂装、黄棕识别带、X 形前翼与尾翼、尾焰。
+			var yy=y+float(s[8].get("alt",0.0))
+			disk(p,12,"0b0a18",2.,.35)
+			local_frame=pivot(at(p,yy),Vector3(0,atan2(dir.x,dir.y),0))
+			push("d",Vector3.ZERO,Vector3(5,5,34),"6e735f",Vector3(PI/2,0,0))
+			push("s",Vector3(0,0,17),Vector3(6,6,10),"2a2f2a")
+			push("d",Vector3(0,0,-8),Vector3(6.4,6.4,5),"d8a23c",Vector3(PI/2,0,0))
+			push("d",Vector3(0,0,4),Vector3(7,7,4),"8c7a3a",Vector3(PI/2,0,0))
+			for j in 2:
+				push("b",Vector3(0,0,13),Vector3(20,1.6,5),"20242a",Vector3(0,j*PI/4,0))
+				push("b",Vector3(0,0,-14),Vector3(16,1.6,4),"20242a",Vector3(0,j*PI/4,0))
+			var fl=10.+6.*sin(t*40)
+			push("s",Vector3(0,0,-21-fl*.5),Vector3(7,7,fl),"ffd35e")
+			push("s",Vector3(0,0,-21-fl*1.2),Vector3(4,4,fl*1.2),"ff7b2e")
+			push("s",Vector3(0,0,-21-fl*2.),Vector3(2,2,fl*1.5),"fff3b0",Vector3.ZERO,.5)
+			local_frame=Transform3D.IDENTITY
+			continue
 		disk(p,10,DARK,2,.4)
 		local_frame=pivot(at(p,y),Vector3(0,atan2(dir.x,dir.y),0))
 		if h==13:
 			for k in [-1,1]: push("s",Vector3(k*4,0,0),Vector3(11,13,16),c,Vector3(0,-k*.55,0))
+		elif h==11 and s[6] in ["bean","code"]:
+			# 中间带槽的咖啡豆。
+			var bsize=1.25 if s[6]=="bean" else .8
+			push("s",Vector3.ZERO,Vector3(27,17,16)*bsize,"a8632f",Vector3(t*5+.4,0,t*3))
+			push("d",Vector3(0,0,1),Vector3(4.5,4.5,19)*bsize,"3d2113",Vector3(t*5+.4,0,t*3))
+			push("d",Vector3(0,8,0),Vector3(2.4,2.4,17)*bsize,"e2a95f",Vector3(t*5+.4,0,t*3))
 		else:
-			push("b" if h in [11,14,18] else "s",Vector3.ZERO,Vector3.ONE*size*2,c,Vector3(t*8,0,t*7))
+			push("b" if h in [14,18] else "s",Vector3.ZERO,Vector3.ONE*size*2,c,Vector3(t*8,0,t*7))
 			if h==1: push("r",Vector3.ZERO,Vector3(size*2.2,20,size*2.2),DARK,Vector3(t*6,0,.4))
 		push("s",Vector3(0,4,3),Vector3.ONE*size,WHITE)
 		for j in 3: push("s",Vector3(0,0,-11-j*7),Vector3(11-j*3,10-j*3,18),c,Vector3.ZERO,.75-j*.18)

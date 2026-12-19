@@ -117,11 +117,11 @@ var preview_at=-10.0
 var preview_kind=0
 var visual={}
 func cell(i):
-	return Vector2(39+i%5*156,106+floori(i/5.0)*131)
+	return Vector2(22+i%6*134,102+floori(i/6.0)*122)
 
-# 每张卡独立图片区：描边 3、姓名条 33，图片区只占上方剩余空间。
+# 每张卡独立图片区：描边 3、姓名条 30，图片区只占上方剩余空间；21 人按 6 列 × 4 行排布。
 func card_area(p):
-	return Rect2(p.x+4,p.y+3,138,82)
+	return Rect2(p.x+3,p.y+2,122,80)
 
 func picker():
 	txt("选择出战角色",192,68,35)
@@ -130,11 +130,11 @@ func picker():
 		var p=cell(i)
 		var c=Color(R.TINT[i])
 		var active=chosen==i
-		box(p.x-3,p.y-3,152,126,GOLD if active else Color("09224a"),18)
-		box(p.x,p.y,146,120,c.darkened(0.38),16)
-		box(p.x,p.y+87,146,33,GOLD if active else INK,12)
+		box(p.x-3,p.y-3,134,118,GOLD if active else Color("09224a"),16)
+		box(p.x,p.y,128,112,c.darkened(0.38),14)
+		box(p.x,p.y+80,128,32,GOLD if active else INK,10)
 		art.draw_card(self,i,card_area(p),clock+i)
-		txt("壮壮妈" if i==10 else R.DATA[i][0],p.x,p.y+111,18,INK if active else Color.WHITE,146)
+		txt("壮壮妈" if i==10 else R.DATA[i][0],p.x,p.y+103,16,INK if active else Color.WHITE,128)
 	var h=R.DATA[chosen]
 	box(835,22,400,682,INK,30)
 	var c=Color(R.TINT[chosen])
@@ -332,7 +332,14 @@ func hud(a):
 		txt("复活倒计时   "+str(ceili(a.dead)),461,360,34,GOLD,358)
 
 func pads(a):
-	for i in 3:
+	if touch:
+		# 手机保留可按住连打的「普攻」触控区，不再显示平 A 图标与 CD 数字。
+		var p0=PADS[0]
+		draw_circle(p0,65,INK)
+		draw_circle(p0,60,Color("2a4270"))
+		draw_arc(p0,62,0,TAU,40,Color("6f8fd0"),3,true)
+		txt("普攻",p0.x-40,p0.y+9,24,Color.WHITE,80)
+	for i in [1,2]:
 		var p=PADS[i] if touch else Vector2(969+i*116,625)
 		var r=60 if touch else 50
 		draw_circle(p,r+5,INK)
@@ -349,7 +356,7 @@ func pads(a):
 			draw_circle(p,r,Color("0b1738b0"))
 			txt("%.1f"%a.cd[i] if a.cd[i]>0 else str(int(amount*100))+"%",p.x-r,p.y+8,23,Color.WHITE,r*2)
 		box(p.x-28,p.y+r-14,56,26,INK,8)
-		txt("被动" if a.hero==15 and i==1 else (["普攻","技能","大招"][i] if touch else ["左键","E","Q"][i]),p.x-28,p.y+r+6,16,Color.WHITE,56)
+		txt("被动" if a.hero==15 and i==1 else (["技能","大招"][i-1] if touch else ["E","Q"][i-1]),p.x-28,p.y+r+6,16,Color.WHITE,56)
 
 func training_hud(a):
 	box(20,18,318,64,INK,22)
@@ -411,7 +418,7 @@ func board_rect():
 			var b=game.players[side+j*2]
 			if not b.get("dummy",false) and not b.get("parked",false): c+=1
 		n=maxi(n,c)
-	var h=120+n*66+104
+	var h=120+n*66+44
 	return Rect2(190,round(360-h*.5),900,h)
 
 # 双队记分板：我方在左，敌方在右，每侧按房间席位顺序列出真实参战者（训练场木桩不计入）。
@@ -473,7 +480,6 @@ func scoreboard():
 			for j in 4:
 				txt(str(values[j]),cols[j]-26,y+7,22,Color.WHITE,80)
 	txt("VS",632,y0+101,19,GOLD,36)
-	txt("TAB / 顶部比分  开关      ESC 关闭",232,y0+h-26,17,Color("8fb3e6"),600)
 
 func warm_overlay():
 	if warm_e<0 or warm_e>=WARM_TOTAL: return

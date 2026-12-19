@@ -54,8 +54,8 @@ function Invoke-TideGodot([string]$label,[string[]]$arguments,[string]$expect=''
     if ($log -match 'SCRIPT ERROR|Parse Error|Assertion failed|Export failed' -or $log -notmatch $expect){throw "See $dir/$label.log"}
 }
 Invoke-TideGodot import @('--import')
-Invoke-TideGodot checks @('--script','checks.gd') 'PASS '
-Invoke-TideGodot duo @('--script','../QA/duo_checks.gd') 'PASS 12 waves'
+Invoke-TideGodot checks @('--script','checks.gd','--quit-after','20000') 'PASS '
+Invoke-TideGodot duo @('--script','../QA/duo_checks.gd','--quit-after','30000') 'PASS 12 waves'
 Invoke-TideGodot windows @('--export-release','Windows',"$dir/TideArena.exe")
 Invoke-TideGodot android @('--export-debug','Android',"$dir/TideArena.apk")
 $assets=@('TideArena.exe','TideArena.apk','TideArena-Models.zip')
@@ -76,13 +76,13 @@ if ((git rev-parse HEAD) -ne $sha){throw 'HEAD changed during build'}
 if ($Version -notin $tags){git tag $Version $sha}
 git push --atomic -u origin main "refs/tags/$Version"
 $notes=@"
-19 名可选角色，支持局域网 3v3 与机器人补位，包含 17 名重制角色。
+21 名可选角色，支持局域网 3v3 与机器人补位：00 号奶龙重建、01–16 号比例与动作修订、17–20 号为 2D 选人卡 + 局内程序化 3D 模型。
 
 $(git log -1 --format=%s)
 
 - Windows x64 下载 TideArena.exe。
 - Android ARM64 下载 TideArena.apk，使用调试签名，尚未经过真机验证。
-- TideArena-Models.zip 含角色 GLB 和离线图鉴，解压后打开 gallery.html。
+- TideArena-Models.zip 含角色 GLB/图鉴素材（17–20 为程序化模型说明）和离线图鉴，解压后打开 gallery.html。
 - 联机玩家请使用同一版本。SHA256SUMS.txt 提供文件校验值。
 "@
 if (!$existing){gh release create $Version --repo $repo --verify-tag --draft --title "潮汐乱斗 $Version" --notes $notes}

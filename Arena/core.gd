@@ -48,7 +48,7 @@ func dict_player(i,h=0):
 		"cd":[0.0,0.0,0.0],"dead":0.0,"safe":1.5,"reveal":0.0,"hit":0.0,"energy":0.0,"mult":1.0,"speed":R.SPEED[h],
 		"shield":0.0,"slow":0.0,"dodge":0.0,"stun":0.0,"blind":0.0,"ult":0.0,"weaken":0.0,"hold":false,
 		"moving":false,"charges":0,"extra":{},"info":"","action":0,"time":1.0,"seq":0,"hitseq":0,"ghost":0.0,
-		"k":0,"d":0,"a":0,"damage":0,"bot":true,"walk":0.0,"mist":0.0,"bug":0.0,"lag":0.0,"buff":0.0,"form":0,"distance":-1.0,"paving":0.0,"drag":0.0,"locked":0.0,"lock_id":-1,"rooted":0.0}
+		"k":0,"d":0,"a":0,"damage":0,"bot":true,"walk":0.0,"mist":0.0,"bug":0.0,"lag":0.0,"buff":0.0,"form":0,"distance":-1.0,"paving":0.0,"drag":0.0,"locked":0.0,"lock_id":-1,"rooted":0.0,"alt":0.0}
 
 func clear_line(a,b):
 	for w in WALLS:
@@ -161,6 +161,16 @@ func blocked(w:Rect2,a:Vector2,b:Vector2):
 func dash(a,v):
 	var steps=maxi(1,ceili(v.length()/12))
 	for i in steps: move_player(a,v/steps)
+
+# 真正的击退：产生了实际位移后，才会打断已打满两段的 19 号三叉戟连锤。基类提供空实现，由 battle.gd 覆写。
+func _tri_interrupt(_b):
+	pass
+
+func knock(b,v):
+	var from=b.p
+	dash(b,v)
+	if b.hero==19 and b.ult>0 and int(b.extra.get("combo",0))>=2 and b.p.distance_to(from)>4.0:
+		_tri_interrupt(b)
 
 func near(pos,radius,a):
 	var out=[]

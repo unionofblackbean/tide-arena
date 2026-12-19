@@ -1,8 +1,8 @@
 extends RefCounted
-const FACES=[preload("res://art/hero17.png"),preload("res://art/hero18.png")]
-## 00 号潮团沿用实机渲染的透明全身立绘（空手），与 3D 模型的材质一致。
-const CHAOTUAN=preload("res://art/chaotuan.png")
-const DUO=[preload("res://art/duo0.svg"),preload("res://art/duo1.svg"),preload("res://art/duo2.svg"),preload("res://art/duo3.svg"),preload("res://art/duo4.svg"),preload("res://art/duo5.svg")]
+const FACES=[preload("res://art/hero17.png"),preload("res://art/hero18.png"),preload("res://art/hero19.png"),preload("res://art/hero20.png")]
+## 00 号奶龙沿用实机渲染的透明全身立绘（空手），与 3D 模型的材质一致。
+const NAILONG=preload("res://art/nailong.png")
+const DUO=[preload("res://art/duo0.svg"),preload("res://art/duo1.svg"),preload("res://art/duo2.svg"),preload("res://art/duo3.svg"),preload("res://art/duo4.svg"),preload("res://art/duo5.svg"),preload("res://art/duo6.svg"),preload("res://art/duo7.svg"),preload("res://art/duo8.svg"),preload("res://art/duo9.svg"),preload("res://art/duo10.svg"),preload("res://art/duo11.svg")]
 ## Modular art rig. Only the previous character's id, CanvasItem and transform are
 ## reused between parts. Source pixels and anchors live in the packed atlas index.
 const MAP=preload("res://art/sheet.gd").parts
@@ -30,7 +30,7 @@ var _bounds={}
 func content(id:int)->Rect2:
 	if _bounds.has(id): return _bounds[id]
 	var rect=Rect2(0,0,1,1)
-	var tex:Texture2D=CHAOTUAN if id==0 else (FACES[id-17] if id>=17 else null)
+	var tex:Texture2D=NAILONG if id==0 else (FACES[id-17] if id>=17 else null)
 	if tex:
 		var img=tex.get_image()
 		if img and img.get_width()>0 and img.get_height()>0:
@@ -52,11 +52,11 @@ func draw_card(canvas:CanvasItem,id:int,area:Rect2,t:float):
 	var pad=3.0
 	var box=Rect2(area.position+Vector2(pad,pad),area.size-Vector2(pad*2,pad*2))
 	if id==0 or id>=17:
-		var tex=CHAOTUAN if id==0 else FACES[id-17]
+		var tex=NAILONG if id==0 else FACES[id-17]
 		var u=content(id)
 		var full=Vector2(tex.get_width(),tex.get_height())
-		# 潮团立绘偏高：图片区内再留一圈内边距，头尾都不贴卡片上沿或姓名条，四周完整留白。
-		var inner=box.grow(-5.0) if id==0 else box
+		# 立绘偏高：图片区内再留一圈内边距，头尾都不贴卡片上沿或姓名条，四周完整留白。
+		var inner=box.grow(-5.0)
 		draw_fit(canvas,tex,Rect2(u.position*full,u.size*full),inner,sin(t*3)*1.1)
 		return
 	var s=minf(box.size.y/88.0,box.size.x/98.0)
@@ -65,7 +65,7 @@ func draw_card(canvas:CanvasItem,id:int,area:Rect2,t:float):
 # 记分板等小圆形头像位。
 func draw_avatar(canvas:CanvasItem,id:int,center:Vector2,size:float):
 	if id==0 or id>=17:
-		var tex=CHAOTUAN if id==0 else FACES[id-17]
+		var tex=NAILONG if id==0 else FACES[id-17]
 		var u=content(id)
 		var full=Vector2(tex.get_width(),tex.get_height())
 		draw_fit(canvas,tex,Rect2(u.position*full,u.size*full),Rect2(center-Vector2.ONE*size*.5,Vector2.ONE*size))
@@ -84,7 +84,7 @@ func draw_hero(canvas:CanvasItem,id:int,pos:Vector2,scale:float,aim:Vector2,anim
 	if id==0:
 		# 空手静态立绘：待机、行走与选角卡片一致，出招时道具由 3D 侧表现。
 		var size=132.0*scale
-		canvas.draw_texture_rect(CHAOTUAN,Rect2(pos-Vector2(size*.5,size*.97+sin(t*3)*1.2),Vector2.ONE*size),false)
+		canvas.draw_texture_rect(NAILONG,Rect2(pos-Vector2(size*.5,size*.97+sin(t*3)*1.2),Vector2.ONE*size),false)
 		return
 	if id>=17:
 		var size=116.0*scale

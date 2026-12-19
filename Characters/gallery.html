@@ -9,41 +9,51 @@ aside{display:flex;flex-direction:column;gap:5px;overflow:auto;max-height: min(7
 aside button{padding:4px 8px;display:flex;align-items:center;text-align:left;font-size:14px;gap:6px;min-height:54px}
 aside img{width:54px;object-fit:cover;height:44px}.meta{color:#adbfdb;font-size:14px}
 article{min-width:0}section{justify-content:space-between;margin-bottom:16px}nav{gap:6px}nav button{padding:7px 12px}figure{position:relative;border-radius:15px;background:radial-gradient(ellipse at 50% 34%,#507098,#243e64);min-width:0;overflow:hidden}figcaption{position:absolute;top:13px;left:15px;color:#fff;font-weight:bold;letter-spacing:.05em}figure img{display:block;width:100%;margin:18px 0 0}#pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:15px 0 9px}.strip{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:18px}.strip button{padding:4px 0;font-size:12px}.strip img{width:100%}
-footer,p{color:#b3cae2;font-size:13px}footer{padding-top:15px;border-top:1px solid #293d59}#note{min-height:40px}a.download{background:#64e6bf;color:#0b2135;font-weight:bold}
+footer,p{color:#b3cae2;font-size:13px}footer{padding-top:15px;border-top:1px solid #293d59}#note{min-height:40px}a.download{background:#64e6bf;color:#0b2135;font-weight:bold}#procedural{background:#182844;padding:8px 14px;border-radius:9px;color:#9bb8d8}
 @media(max-width:780px){main{display:block;margin:12px 0}aside{flex-direction:row;margin-bottom:16px}aside button{flex-shrink:0}h2{font-size:20px}nav button{padding:5px 8px;font-size:13px}aside img{width:40px}figcaption{font-size:12px;top:5px;left:8px}header a{font-size:12px;padding:6px}#pair{gap:4px}.strip{gap:3px}}
 </style>
-<header><h1>潮汐乱斗　<b>角色图鉴</b></h1><nav><a href="review/roster.png">全员合影</a><a href="review/states.png">动作一览</a><a href="review/battle_07.png">实战</a></nav></header>
+<header><h1>潮汐乱斗　<b>角色图鉴</b></h1><nav><a href="review/roster.png">全员合影</a><a href="review/states.png">动作一览</a><a href="review/battle_07.png">实战</a><a href="review/battle_19.png">实战·新角色</a></nav></header>
 <main><aside id="people" aria-label="选择角色"></aside><article>
 <section><div><small id="number"></small><h2 id="name"></h2></div><div class="meta" id="meta"></div></section>
 <nav id="angles" aria-label="切换视角"></nav>
-<div id="pair"><figure><img id="ref" alt="原画"><figcaption id="refcap">2D 原画</figcaption></figure><figure><img id="render" alt="实机渲染"><figcaption id="caption"></figcaption></figure></div>
+<div id="pair"><figure><img id="ref" alt="参考图"><figcaption id="refcap">2D 原画</figcaption></figure><figure><img id="render" alt="实机渲染"><figcaption id="caption"></figcaption></figure></div>
 <p id="note"></p>
 <div class="strip" id="strip"></div>
-<section style="margin:20px 0"><a id="sheet">查看全尺寸对照图 ↗</a><a class="download" id="model" download>下载 GLB ↓</a></section>
+<section style="margin:20px 0"><a id="sheet">查看全尺寸对照图 ↗</a><a class="download" id="model" download>下载 GLB ↓</a><span id="procedural" hidden>程序化 3D 模型 · 随游戏实时渲染</span></section>
 </article></main>
 <footer><span>← → 切换角色　·　1 至 7 切换视角</span><span>Godot 实机渲染　·　待机视角采用空手姿势</span></footer>
 <script>
-const data=/*DATA*/[["潮团", "反击斗士", null, 22996], ["科奇曼", "空中火力", 86.19, 22284], ["零帧", "虚空刺客", 87.07, 16544], ["小火芯", "火场炮手", 87.44, 15440], ["绯契", "血刃斗士", 85.23, 13430], ["暗帝", "阵地规划师", 92.05, 13956], ["老吴", "猫群指挥", 88.43, 11730], ["哈圈", "变身猎手", 92.89, 11816], ["霜弦", "极光狙击", 85.64, 14716], ["石页", "反伤先锋", 87.25, 8790], ["牛爷爷cos壮壮妈", "成长伏击", 89.28, 11412], ["Java", "故障法师", 88.4, 12652], ["亚", "双龙剑士", 86.59, 14376], ["永雏小菲", "音浪射手", 86.11, 16968], ["咪咕咪咕", "冰灯法师", 87.0, 15328], ["睡大觉", "幽灵赌徒", 92.54, 10440], ["臣疑逊", "迷雾剑客", 86.38, 14960]], angles=['正面','45°','侧面','背面','游戏俯视','普攻','轮廓差异'], tags=['front','45','side','back','game','attack','diff'];
+const data=/*DATA*/[["奶龙", "反击斗士", 67.44, 14160], ["科奇曼", "空中火力", 74.26, 22284.0], ["零帧", "虚空刺客", 72.99, 16544.0], ["小火芯", "火场炮手", 74.48, 15440.0], ["绯契", "血刃斗士", 69.62, 13430.0], ["暗帝", "阵地规划师", 75.99, 13956.0], ["老吴", "猫群指挥", 70.06, 11730.0], ["哈圈", "变身猎手", 74.48, 11816.0], ["霜弦", "极光狙击", 71.13, 14716.0], ["石页", "反伤先锋", 70.18, 8790.0], ["牛爷爷cos壮壮妈", "成长伏击", 72.39, 11412.0], ["Java", "故障法师", 70.82, 12652.0], ["亚", "双龙剑士", 69.23, 14376.0], ["永雏小菲", "音浪射手", 70.84, 16968.0], ["咪咕咪咕", "冰灯法师", 71.38, 15328.0], ["睡大觉", "幽灵赌徒", 72.9, 10440.0], ["臣疑逊", "迷雾剑客", 69.92, 14960.0], ["神奈寒竹", "双刀剑客", 33.49, null], ["雷米塔", "阵地打印师", 41.76, null], ["TT275101", "重锤飞将", 20.57, null], ["皮德斐艾尔", "导电术士", 33.93, null]], angles=['正面','45°','侧面','背面','游戏俯视','普攻','轮廓差异'], tags=['front','45','side','back','game','attack','diff'];
 const el=id=>document.getElementById(id), num=i=>String(i).padStart(2,'0');
 let id=0,view=1;
 function pick(key,txt,fn){let btn=document.createElement('button');btn.innerHTML=txt;btn.onclick=fn;el(key).append(btn)}
 data.forEach(([name],i)=>pick('people','<img alt="" src="review/'+num(i)+'_45.png">'+name,()=>show(i,view)));
 angles.forEach((name,j)=>pick('angles',name,()=>show(id,j)));
 angles.slice(0,5).forEach((name,j)=>pick('strip','<img alt="">'+name,()=>show(id,j)));
+const special={
+ 0:'00 号奶龙：按原设带回暖黄圆头、浅色肚皮、绿色大眼与小弯嘴，去掉圆耳和头顶圆珠避免看成小熊；保留本版短手短脚、小尾巴和肚皮分层。待机空手，普攻/技能才取出奶拳与奶蛋。左图为历史原画参考。',
+ 17:'17 号神奈寒竹：2D 选人卡新绘（橙色狐耳兜帽、淡紫白发、腰侧佩刀，空手）；右侧局内为 3D 程序化模型，出手时才取刀。左图为 2D 卡图对照。',
+ 18:'18 号雷米塔：2D 选人卡新绘（方屏显示器头、警戒黄条、蓝色光与悬浮方块）；局内继续使用 3D 程序化模型，选中不再播放 AI 语音。',
+ 19:'19 号 TT275101：原创重锤与三叉戟武将，头盔护目镜与青蓝宝石；重锤普攻 60% 穿甲，小技能把自己传送到目标一秒前的位置（可对友方或敌方，敌方额外定身 0.5 秒），大招蓄力起飞接连锤。局内为 3D 程序化模型。',
+ 20:'20 号 皮德斐艾尔：红色紧身衣、白色大椭圆眼罩、黑山羊胡、头顶黄色闪电、白胸口闪电与白披风；电击叠导电、强化普攻、麻痹与超频可在训练场实测。局内为 3D 程序化模型。'
+};
 function show(i,j){
  id=i;view=j;
  const [name,job,iou,tri]=data[id],code=num(id),path='review/'+code+'_';
  el('name').textContent=name;el('number').textContent='NO. '+code+'　/　'+job;
- el('meta').textContent=(iou===null?'重建分件模型　·　':'正面轮廓重合率 '+iou+'%　·　')+tri.toLocaleString()+' 三角面';
+ const iouTxt=iou===null?'程序化建模　·　':(i>=17?'2D 卡图对照 '+iou+'%　·　':'正面轮廓重合率 '+iou+'%　·　');
+ el('meta').textContent=iouTxt+(tri===null?'实时渲染':tri.toLocaleString()+' 三角面');
  el('ref').src='ref/'+code+'.png';el('render').src=path+tags[j]+'.png';el('caption').textContent=angles[j];
- el('refcap').textContent=i==0?'历史参考（旧奶蛙原画）':'2D 原画';
- let note=i==0?'左图为历史参考（旧奶蛙原画），右图为潮团实机渲染。待机、行走与选角为双手空手。普攻显右拳套，E 显奶蛋，Q 显双拳套。':'';
+ el('refcap').textContent=i==0?'历史参考（旧版原画）':(i>=17?'2D 选人卡图（新绘）':'2D 原画');
+ let note=special[i]||'';
  if(!note) note=j==6?'灰白为重合区域，红色仅在原画中，蓝色仅在模型中。按同一位置和比例计算交并比；本轮起静态渲染双手空手，原画中的道具不在模型轮廓内，红色会集中在道具位置。':j==4?'沿用游戏的正交俯视镜头，放大显示。打开右上角的实战图可看实际画面比例。':i==14?'原画中的灯柄低于脚底，模型将灯柄缩短并上移，保持离地。':'右侧为游戏内模型，配色和描边由 Godot 着色器呈现。';
+ else if(j==6&&i<=16) note+=' 灰白为重合区域，红/蓝分别为原画/模型多出部分；本轮统一调整头身比例后仅作轮廓对照。';
  el('note').textContent=note;
- el('sheet').href=path+'sheet.png';el('model').href='export/'+code+'.glb';
+ el('sheet').href=path+'sheet.png';
+ const proc=i>=17;el('model').style.display=proc?'none':'';el('model').href='export/'+code+'.glb';el('procedural').hidden=!proc;
  [...el('strip').querySelectorAll('img')].forEach((img,k)=>img.src=path+tags[k]+'.png');
  for(let key of ['people','angles','strip']) [...el(key).children].forEach((btn,k)=>btn.setAttribute('aria-pressed',k===(key==='people'?i:j)));
 }
-document.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();show((id+(e.key==='ArrowRight'?1:16))%17,view);el('people').children[id].scrollIntoView({block:'nearest',inline:'nearest'})}else if(/^[1-7]$/.test(e.key))show(id,Number(e.key)-1)});
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const n=data.length;show((id+(e.key==='ArrowRight'?1:n-1))%n,view);el('people').children[id].scrollIntoView({block:'nearest',inline:'nearest'})}else if(/^[1-7]$/.test(e.key))show(id,Number(e.key)-1)});
 show(0,1);
 </script></html>

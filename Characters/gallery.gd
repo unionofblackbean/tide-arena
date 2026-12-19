@@ -12,9 +12,9 @@ func check():
 	world.preview_only=true
 	room.add_child(world)
 	var output=ProjectSettings.globalize_path("res://../Characters/review/")
-	var roster=Image.create(6*220,3*196,false,Image.FORMAT_RGBA8)
+	var roster=Image.create(6*220,4*196,false,Image.FORMAT_RGBA8)
 	roster.fill(Color("32496d"))
-	for i in range(17):
+	for i in range(21):
 		var sheet=Image.create(6*400,330,false,Image.FORMAT_RGBA8)
 		sheet.fill(Color("354e73"))
 		var ref=Image.load_from_file(ProjectSettings.globalize_path("res://../Characters/ref/%02d.png"%i))
