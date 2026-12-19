@@ -465,16 +465,15 @@
       "ArmL": 808,
       "ArmR": 808,
       "Body": 1508,
-      "Face": 4312,
-      "Head": 3344,
+      "Head": 2724,
       "LegL": 1824,
       "LegR": 1824,
       "Weapon": 220,
       "WeaponL": 220
     },
-    "bytes": 556804,
-    "sha256": "6e5d48dc190939f215131c86a51fd83cba2904601a147ef8ed6b2077d4cd3055",
-    "triangles": 14868
+    "bytes": 417840,
+    "sha256": "e6066e6cb474ffa7dce233bedfa434bbfcd5f61e5556227c9e8bfa21df3e7887",
+    "triangles": 9936
   },
   "18": {
     "blender_xyz_bounds": [
@@ -523,16 +522,15 @@
       "ArmR": 524,
       "BackFork": 604,
       "Body": 2752,
-      "Face": 4840,
-      "Head": 7268,
+      "Head": 6896,
       "LegL": 732,
       "LegR": 732,
       "Weapon": 700,
       "WeaponL": 560
     },
-    "bytes": 746600,
-    "sha256": "9eccc236b5ce01c2fb87760e4303308324cb4e96814de946498ed333c1b05679",
-    "triangles": 19236
+    "bytes": 599728,
+    "sha256": "08dd730c4e001d56d14f0fb9de980b681b4b9a9aeb81f2c23b98314351ebac6d",
+    "triangles": 14024
   },
   "20": {
     "blender_xyz_bounds": [

@@ -51,8 +51,16 @@ func run():
 			if j==2 and i in [8,13]:
 				var bore=parts.Weapon[0].global_basis.x.normalized()
 				verify(bore.dot(Vector3.BACK)>.99,[i,"forward barrel",bore])
-			if i in [0,17,18,19,20]:
+			if i in [0,18,20]:
 				verify(parts.has("Face") and parts.Face[0].mesh.get_faces().size()>100,[i,"modeled face"])
+			if j==0 and i in [17,19]:
+				var head=parts.Head[0].mesh
+				var painted=false
+				for surface in head.get_surface_count():
+					var material=head.surface_get_material(surface)
+					if material is BaseMaterial3D and material.albedo_texture!=null:
+						painted=true
+				verify(painted and not parts.has("Face"),[i,"original face texture"])
 			if j==0:
 				print("%02d "%i,parts.keys())
 				idle=parts.ArmR[0].transform
