@@ -86,7 +86,7 @@ func damage(a,b,n,kind="a"):
 		para_hit=true
 	# FFA tuning after full-length bot matches.
 	if kind!="reflect":
-		n*=[1.03,0.95,1.0,1.07,0.91,0.86,1.06,1.0,0.97,1.12,1.12,1.04,1.08,1.11,1.12,1.0,1.06,1.,1.,1.04,1.0][a.hero]
+		n*=float(R.POWER[a.hero])
 	var before=n
 	if kind!="reflect":
 		if b.hero<8: n=kit_defend(a,b,n,kind)
@@ -396,7 +396,7 @@ func step_special(a,dt):
 				beam(a,false)
 			a.info="超载 ×%d"%a.charges+("  强化" if x.power else "")
 		10:
-			if a.ult<=0: _gain(a,dt*2.0)
+			if a.ult<=0: _gain(a,dt*2.6)
 			a.info="成长 %d 阶"%int(elapsed/30)
 		11:
 			if a.ult>0 and elapsed>=x.tick:
@@ -489,7 +489,7 @@ func special(a,i):
 				a.cd[1]=0.25
 			else:
 				a.ult=8
-				a.shield=490
+				a.shield=430
 				a.cd[2]=40
 		9:
 			if i==0:
@@ -506,7 +506,7 @@ func special(a,i):
 				dash(a,a.aim*120)
 				a.cd[0]=0.82
 			elif i==1:
-				_area(a,a.p,210,roundi(201*pow(1.15,int(elapsed/30))))
+				_area(a,a.p,235,roundi(220*pow(1.15,int(elapsed/30))))
 				a.cd[1]=1.12
 			else:
 				if a.energy<100: return false
@@ -574,7 +574,7 @@ func special(a,i):
 				if a.charges<=0: return false
 				a.charges-=1
 				x.last=elapsed
-				shoot(a,a.aim.rotated(rng.randf_range(-0.075,0.075)),840,48,418,"a",14,a.p+a.aim*44.)
+				shoot(a,a.aim.rotated(rng.randf_range(-0.075,0.075)),840,54,470,"a",17,a.p+a.aim*44.)
 				a.cd[0]=1.6 if not a.charges else (0.083 if a.buff>0 else 0.125)
 			elif i==1:
 				a.buff=3.5
@@ -593,12 +593,12 @@ func special(a,i):
 				for b in _cone(a,166,-0.1): damage(a,b,103)
 				a.cd[0]=0.39
 			elif i==1:
-				shoot(a,_assist(a,a.aim,10.,780.),765,206,556,"e",44)
-				a.cd[1]=3.2
+				shoot(a,_assist(a,a.aim,10.,780.),765,206,556,"e",58)
+				a.cd[1]=2.8
 			else:
 				if a.energy<100: return false
 				a.energy=0
-				shoot(a,_assist(a,a.aim,10.,820.),850,515,575,"q",67)
+				shoot(a,_assist(a,a.aim,10.,820.),850,535,575,"q",82)
 		15:
 			if i==0:
 				if a.ghost>0: dream_gain(a,23)
@@ -681,7 +681,7 @@ func fog_cast(a,i):
 				o.next=0.7
 	return true
 
-# ── 19 号 TT275101：重锤（60% 穿甲）、一秒回溯、三叉戟蓄力飞天连锤 ──
+# ── 19 号 混沌·可爱·邪恶·笨笨·桶桶·下划线·粉色生物：重锤（60% 穿甲）、一秒回溯、三叉戟蓄力飞天连锤 ──
 func _tri_init(a):
 	a.extra={"combo":0,"phase":0,"charge":0.0,"air":false,"tx":Vector2.ZERO}
 
@@ -720,11 +720,11 @@ func _tri_aim_point(a):
 func tri_cast(a,i):
 	var x=a.extra
 	if i==0:
-		for b in _cone(a,150,0.02): damage(a,b,150,"pen")
+		for b in _cone(a,150,0.02): damage(a,b,170,"pen")
 		a.cd[0]=0.95
 		fx(a.p+a.aim*82,72,TRI)
 	elif i==1:
-		a.cd[1]=10.
+		a.cd[1]=8.
 		var b=_tri_locate(a)
 		if b!=null:
 			var h=history[b.id]
@@ -739,7 +739,7 @@ func tri_cast(a,i):
 	else:
 		if a.ult>0: return false
 		a.ult=6.
-		a.cd[2]=12.
+		a.cd[2]=10.
 		a.stun=0.
 		x.phase=1
 		x.charge=0.35
@@ -754,7 +754,7 @@ func _tri_land(a):
 	a.alt=0.
 	x.phase=0
 	var mult=1.+0.1*int(x.combo)
-	var dmg=roundi(220*mult)
+	var dmg=roundi(250*mult)
 	var center=a.p
 	fx(center,TRI_SLAM_R,TRI,0.45)
 	# 先检查瞄准落点附近的核心目标：只有核心区出现有效命中，才展开周围 AOE。
@@ -775,7 +775,7 @@ func _tri_land(a):
 		x.combo=0
 		a.ult=0.
 		x.air=false
-		a.cd[2]=12.
+		a.cd[2]=10.
 		return
 	# 主目标有效命中后展开 AOE：范围内其余地面敌人也受到重击并被击退。
 	if primary!=null:
@@ -894,7 +894,7 @@ func _pide_zap(a,b,ratio,st):
 	if allied(a.id,b.id):
 		if b.safe<=0 and b.dodge<=0: damage(a,b,1,"allyzap")
 	else:
-		damage(a,b,roundi(96.*ratio),"zap")
+		damage(a,b,roundi(122.*ratio),"zap")
 	effects.append([a.p,0.16,0,PIDE,0.16,b.p])
 	if not (b.safe>0 or b.dodge>0): _pide_add_cond(a,b,st)
 	fx(b.p,42,PIDE,0.18)
@@ -911,7 +911,7 @@ func _pide_enhanced(a,b):
 		effects.append([a.p,0.2,0,PIDE,0.2,b.p])
 		fx(b.p,92,PIDE,0.35)
 	else:
-		for k in 2+st: damage(a,b,roundi(96.*0.7),"enh")
+		for k in 2+st: damage(a,b,roundi(122.*0.72),"enh")
 		effects.append([a.p,0.2,0,PIDE,0.2,b.p])
 		fx(b.p,86,PIDE,0.3)
 	x.enh=0

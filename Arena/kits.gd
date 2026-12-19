@@ -284,10 +284,10 @@ func _blood_cast(a,i):
 		x.combo=0 if elapsed-x.last>1.2 else (x.combo+1)%4
 		x.last=elapsed
 		if x.combo==2: dash(a,a.aim*87)
-		var scale=1.+0.57*(1.-float(a.hp)/a.maxhp)
-		if a.ult>0: scale*=1.32
+		var scale=1.+0.42*(1.-float(a.hp)/a.maxhp)
+		if a.ult>0: scale*=1.24
 		for b in _cone(a,147,-1.1 if x.combo==3 else 0.05):
-			damage(a,b,[69,75,104,149][x.combo]*scale)
+			damage(a,b,[59,64,89,128][x.combo]*scale)
 			if x.combo==3: knock(b,a.p.direction_to(b.p)*83)
 		var haste=1.3 if a.ult>0 else 1.
 		if x.pool>elapsed and a.p.distance_to(x.blood)<190: haste+=0.4
@@ -297,13 +297,13 @@ func _blood_cast(a,i):
 		var cost=mini(a.hp-1,roundi(a.hp*0.10))
 		var low=a.hp<a.maxhp*0.5
 		a.hp-=cost
-		a.shield=cost*(2.2 if low else 1.6)
+		a.shield=cost*(1.75 if low else 1.3)
 		x.pool=elapsed+3.
 		x.blood=a.p
 		obj(a,"blood",a.p,3.,190.)
 		for b in near(a.p,190,a):
-			damage(a,b,cost*(3.2 if low else 1.95),"e")
-			x["bleed"+str(b.id)]=[elapsed+5.1,elapsed+1.,cost*0.21]
+			damage(a,b,cost*(2.3 if low else 1.45),"e")
+			x["bleed"+str(b.id)]=[elapsed+5.1,elapsed+1.,cost*0.15]
 		a.cd[1]=8.
 	else:
 		a.ult=6.
@@ -311,7 +311,7 @@ func _blood_cast(a,i):
 		field.lost=maxi(0,a.maxhp-a.hp)
 		field.next=1.
 		x.finish=field.lost
-		_area(a,a.p,305,field.lost*0.22,"q")
+		_area(a,a.p,305,field.lost*0.16,"q")
 
 
 func _planner_cast(a,i):
@@ -348,11 +348,11 @@ func _planner_cast(a,i):
 		c.taunt=0.
 		a.cd[1]=0.75 if a.ult>0 else (2. if absf(x.good-x.evil)<=100 else 4.)
 	else:
-		a.ult=8.
+		a.ult=6.5
 		a.extra.god=true
 		a.cd[1]=0.
 		x.converted=x.evil
-		x.reduction=floorf(x.good/100.)*0.02
+		x.reduction=floorf(x.good/100.)*0.015
 		x.good=0
 		x.evil=0
 		for o in _owned(a,"cube"): o.stage=mini(3,o.stage+1)
@@ -471,7 +471,7 @@ func kit_step(a,dt):
 		4:
 			if x.pool+1.<elapsed: a.shield=0.
 			if a.ult<=0 and x.has("finish"):
-				_area(a,a.p,305,x.finish*0.15,"q")
+				_area(a,a.p,305,x.finish*0.11,"q")
 				x.erase("finish")
 				a.hp=maxi(a.hp,roundi(a.maxhp*0.1))
 		5:
@@ -559,7 +559,7 @@ func kit_defend(a,b,n,kind):
 			if b.ult>0: return minf(n,maxf(0,b.hp+b.shield-1))
 		5:
 			_gain(b,0.6)
-			if b.ult>0: return n*(1.-x.reduction)*0.34
+			if b.ult>0: return n*(1.-x.reduction)*0.46
 		7:
 			x.hurt=elapsed
 			if b.shield>0 and b.ult<=0 and x.weak<=elapsed: _gain(b,minf(n,b.shield)*0.19)
@@ -613,8 +613,8 @@ func kit_hit(a,b,n,kind):
 		4:
 			if kind=="a":
 				_gain(a,2.)
-				var ratio=0.20 if a.hp<a.maxhp*0.3 else 0.085
-				heal(a,n*minf(0.50,ratio*(2 if a.ult>0 else 1)))
+				var ratio=0.14 if a.hp<a.maxhp*0.3 else 0.055
+				heal(a,n*minf(0.45,ratio*(2 if a.ult>0 else 1)))
 			elif kind=="e": _gain(a,8.)
 		5: _gain(a,1.1 if kind=="snake" else 2.)
 		6:

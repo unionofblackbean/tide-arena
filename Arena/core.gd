@@ -109,7 +109,7 @@ func bot_input(a):
 		return [move,move,0]
 	var dist=a.p.distance_to(b.p)
 	var dir=a.p.direction_to(b.p)
-	var melee=a.hero in [0,4,7,9,10,12,14,16,17]
+	var melee=a.hero in [0,4,7,9,10,12,14,16,17,19]
 	var step=dir*clampf((dist-(56 if melee else 215))/65,-1,1)+dir.orthogonal()*sin(elapsed*2+a.id)*0.55
 	var mask=7
 	if a.hero==12 and a.energy<25 and a.buff<=0: mask=1

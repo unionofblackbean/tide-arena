@@ -2,19 +2,19 @@
   "00": {
     "blender_xyz_bounds": [
       [
-        -32.05,
-        -21.7,
+        -42.2,
+        -23.3,
         0.0
       ],
       [
-        32.05,
-        39.204,
+        42.2,
+        25.388,
         79.0
       ]
     ],
     "by_part": {
-      "ArmL": 1300,
-      "ArmR": 1300,
+      "ArmL": 1648,
+      "ArmR": 1648,
       "Body": 1432,
       "Head": 1320,
       "LegL": 992,
@@ -23,10 +23,10 @@
       "WeaponL": 2908,
       "WeaponSkill": 1008
     },
-    "bytes": 437800,
-    "rebuilt": "Nailong v2",
-    "sha256": "25ff196b5c74ae7ba9d6c70504c57053dacbe7a44b8ceb2f4f9a826d1af89763",
-    "triangles": 14160
+    "bytes": 451960,
+    "rebuilt": "Nailong v2.1（手与身体分开）",
+    "sha256": "3a589e6964091c831d3493f417d7790f180cce5ee20c145af891f895d165acaa",
+    "triangles": 14856
   },
   "01": {
     "blender_xyz_bounds": [
@@ -344,17 +344,6 @@
     "triangles": 14376.0
   },
   "13": {
-    "sha256": "1cb0d502138b90a748732135db1af51e76d1ae1aa77f3e34f955968dd5f786f2",
-    "triangles": 13928,
-    "by_part": {
-      "LegL": 560,
-      "ArmL": 1116,
-      "LegR": 560,
-      "ArmR": 1116,
-      "Body": 1724,
-      "Head": 6644,
-      "Weapon": 2208
-    },
     "blender_xyz_bounds": [
       [
         -42.4,
@@ -367,7 +356,18 @@
         81.462
       ]
     ],
-    "bytes": 485464
+    "by_part": {
+      "ArmL": 1116.0,
+      "ArmR": 1116.0,
+      "Body": 1724.0,
+      "Head": 6644.0,
+      "LegL": 560.0,
+      "LegR": 560.0,
+      "Weapon": 2208.0
+    },
+    "bytes": 485464.0,
+    "sha256": "1cb0d502138b90a748732135db1af51e76d1ae1aa77f3e34f955968dd5f786f2",
+    "triangles": 13928.0
   },
   "14": {
     "blender_xyz_bounds": [

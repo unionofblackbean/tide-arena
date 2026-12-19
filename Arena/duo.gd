@@ -14,11 +14,11 @@ func duo_step(a,dt):
 		return
 	if a.charges<3:
 		x.stock+=dt*(1.25 if a.paving>0 else 1.0)
-		if x.stock>=1.35:
-			x.stock-=1.35
+		if x.stock>=1.55:
+			x.stock-=1.55
 			a.charges+=1
 			if a.charges==3: x.stock=0.
-		if not a.charges: a.cd[0]=(1.35-x.stock)/(1.25 if a.paving>0 else 1.)
+		if not a.charges: a.cd[0]=(1.55-x.stock)/(1.25 if a.paving>0 else 1.)
 	if a.paving>0: a.mult*=1.2
 	a.info="打印 %d / 3   %s"%[a.charges,"READY TO PRINT" if a.energy>=100 else "施工 %d%%"%int(a.energy)]
 
@@ -157,7 +157,7 @@ func site_tick(o,dt):
 			for b in near(o.p,120,a):
 				if not inside_square(b.p,o.p,o.r) or b.safe>0 or b.dodge>0: continue
 				var inner=inside_square(b.p,o.p,TILE)
-				damage(a,b,294 if inner else 131,"stamp")
+				damage(a,b,255 if inner else 115,"stamp")
 				if inner: b.rooted=.5
 				else: b.slow=2
 				b.locked=4

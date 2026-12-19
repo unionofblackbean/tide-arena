@@ -1,6 +1,7 @@
 extends RefCounted
+## 17–20 号扁平 2D 选人卡（黑描边平涂，与 00–16 卡片统一）；19 号粉色猫耳少女、20 号红色导电术士，均与局内 3D 辨识一致。
 const FACES=[preload("res://art/hero17.png"),preload("res://art/hero18.png"),preload("res://art/hero19.png"),preload("res://art/hero20.png")]
-## 00 号奶龙沿用实机渲染的透明全身立绘（空手），与 3D 模型的材质一致。
+## 00 号奶龙：与 17–20 号同画风的扁平透明立绘（空手、暖黄圆头绿眼浅肚皮），与 3D 模型的配色一致。
 const NAILONG=preload("res://art/nailong.png")
 const DUO=[preload("res://art/duo0.svg"),preload("res://art/duo1.svg"),preload("res://art/duo2.svg"),preload("res://art/duo3.svg"),preload("res://art/duo4.svg"),preload("res://art/duo5.svg"),preload("res://art/duo6.svg"),preload("res://art/duo7.svg"),preload("res://art/duo8.svg"),preload("res://art/duo9.svg"),preload("res://art/duo10.svg"),preload("res://art/duo11.svg")]
 ## Modular art rig. Only the previous character's id, CanvasItem and transform are

@@ -82,8 +82,8 @@ func terrain():
 		push("b",at(B.SIZE/2+Vector2.RIGHT.rotated(angle)*115,0.65),Vector3(10,0.5,41),"8e769a",Vector3(0,-angle,0))
 
 
-const SUIT=["ffcf38","7132a0","523b88","ffad21","ab2140","19655b","ed8a40","a1dfff","ba2649","80c6dd","743585","a42f2a","237ba7","ff65aa","c3abf4","8c97cb","344468","ff8629","e0edf4","c57a33","e2352e"]
-const HAIR=["fff15c","302240","352a55","ffb72c","ffccd1","153e40","fb974b","fff0d3","57daca","908698","aa5d36","fff4d6","1c394f","ff77c4","dabafe","9199cd","293457","ff892d","374459","d9b06a","ffd63b"]
+const SUIT=["ffcf38","7132a0","523b88","ffad21","ab2140","19655b","ed8a40","a1dfff","ba2649","80c6dd","743585","a42f2a","237ba7","ff65aa","c3abf4","8c97cb","344468","ff8629","e0edf4","ff8fc2","e2352e"]
+const HAIR=["fff15c","302240","352a55","ffb72c","ffccd1","153e40","fb974b","fff0d3","57daca","908698","aa5d36","fff4d6","1c394f","ff77c4","dabafe","9199cd","293457","ff892d","374459","ff9ec7","ffd63b"]
 var fade=1.0
 
 func part(k,p,size,col,rot=Vector3.ZERO):
@@ -172,8 +172,14 @@ func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,s
 	local_frame=body
 	fade=0.61 if hidden else 1.
 	for k in [-1,1]:
-		part("s",Vector3(k*10,8+maxf(0,stride*k*7),stride*k*10),Vector3(18,20,25),DARK)
-		part("b",Vector3(k*10,9+maxf(0,stride*k*7),stride*k*10+7),Vector3(16,10,13),color)
+		var leg_base="fff8f4" if h==19 else ("e2352e" if h==20 else DARK)
+		var shoe_col="ff78ab" if h==19 else ("fffaf2" if h==20 else color)
+		part("s",Vector3(k*10,8+maxf(0,stride*k*7),stride*k*10),Vector3(18,20,25),leg_base)
+		part("b",Vector3(k*10,9+maxf(0,stride*k*7),stride*k*10+7),Vector3(16,10,13),shoe_col)
+		if h==19:
+			part("d",Vector3(k*10,3+maxf(0,stride*k*7),stride*k*10+4),Vector3(16,5,18),"fffdf8")
+		elif h==20:
+			part("d",Vector3(k*10,8+maxf(0,stride*k*7),stride*k*10+4),Vector3(17,6,20),"fffaf2")
 	local_frame=body*pivot(Vector3(0,30+bounce,atk*6),Vector3(.1+atk*.22,atk*.42 if melee else 0,stride*.08))
 	var trunk=local_frame
 	part("s",Vector3.ZERO,Vector3(40,40,35),color)
@@ -181,10 +187,11 @@ func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,s
 		for k in [-1,1]:
 			part("b",Vector3(k*5,4,16),Vector3(5,12,3),GOLD)
 			part("b",Vector3(k*5,4,-26),Vector3(5,12,3),GOLD)
-	part("d",Vector3(0,-6,0),Vector3(37,6,34),DARK)
-	part("b",Vector3(0,-6,17),Vector3(11,7,4),GOLD)
-	part("b",Vector3(0,0,-15),Vector3(27,27,13),DARK)
-	part("b",Vector3(0,0,-21),Vector3(21,18,7),color)
+	if h not in [19,20]:
+		part("d",Vector3(0,-6,0),Vector3(37,6,34),DARK)
+		part("b",Vector3(0,-6,17),Vector3(11,7,4),GOLD)
+		part("b",Vector3(0,0,-15),Vector3(27,27,13),DARK)
+		part("b",Vector3(0,0,-21),Vector3(21,18,7),color)
 	if h==13:
 		for k in [-1,1]:
 			part("d",Vector3(13*k,2,-25),Vector3(26,13,26),DARK,Vector3(PI/2,0,0))
@@ -216,20 +223,26 @@ func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,s
 		part("b",Vector3(-11,-20,10),Vector3.ONE*10,"bc14fe")
 	if h==7 and not form: part("r",Vector3(0,12,0),Vector3(69,80,69),"91edff")
 	if h==19:
-		part("b",Vector3(0,4,0),Vector3(34,30,30),"6d4a2e")
-		for k in [-1,1]:
-			part("b",Vector3(k*20,10,0),Vector3(12,11,27),GOLD)
-			part("b",Vector3(k*20,10,12),Vector3(10,8,7),"43d5ff")
-		part("b",Vector3(0,2,17),Vector3(18,10,4),GOLD)
-		part("b",Vector3(0,0,-19),Vector3(33,29,9),"4d3524")
+		# 粉色连帽卫衣、短裙、白色抽绳与小樱桃胸饰；长粉发与白色团子帽在头部。
+		part("d",Vector3(0,-13,0),Vector3(40,12,36),"ff6fa8")
+		part("d",Vector3(0,-18,0),Vector3(41,3,37),"ffb4d1")
+		part("b",Vector3(0,-4,17),Vector3(20,9,4),"ffb2d0")
+		for k in [-1,1]: part("b",Vector3(k*3.6,2,19),Vector3(1.8,10,2),"fffdf8")
+		part("s",Vector3(0,7,19),Vector3(6,6,3),"ff476b")
+		part("b",Vector3(2.4,10,19),Vector3(4,2,2),"65c96f",Vector3(0,0,-.5))
+		part("s",Vector3(0,16,-11),Vector3(34,12,17),color)
 	if h==20:
-		# 红色紧身衣、白色胸口与黄色闪电标志、背后白色短披风
-		part("s",Vector3(0,2,0),Vector3(32,30,28),"e2352e")
-		part("b",Vector3(0,4,15),Vector3(22,18,6),"fbf7ee")
-		part("b",Vector3(0,1,19),Vector3(6,11,3),"ffd63b",Vector3(0,0,-.35))
-		part("b",Vector3(3,6,19),Vector3(10,4,3),"ffd63b",Vector3(0,0,.75))
-		part("s",Vector3(0,0,-15),Vector3(36,32,8),"fbf7ee")
-		part("d",Vector3(0,-9,0),Vector3(34,4,30),"fbf7ee")
+		# 红色紧身衣、白色 V 形胸肩与黄色闪电标志、白色高领与三片式短披风。
+		for k in [-1,1]:
+			part("b",Vector3(k*8,9,16),Vector3(9,24,5),"fffaf2",Vector3(0,0,-k*.62))
+			part("b",Vector3(k*19,-11,-11),Vector3(19,34,6),"fff6ea",Vector3(-.1,0,k*.38))
+		part("b",Vector3(-1.5,5,20),Vector3(6,12,3),"ffd63b",Vector3(0,0,-.42))
+		part("b",Vector3(2.5,-1,20),Vector3(6,10,3),"ffd63b",Vector3(0,0,.72))
+		part("d",Vector3(0,17,-2),Vector3(35,7,28),"fffaf2",Vector3(.2,0,0))
+		part("s",Vector3(0,8,-16),Vector3(42,24,8),"fffaf2")
+		part("s",Vector3(0,-9,-19),Vector3(42,38,7),"fffaf2",Vector3(-.12,0,0))
+		for k in [-1,1]:
+			part("s",Vector3(k*14,-24,-21),Vector3(21,26,6),"fffaf2")
 	local_frame=trunk*pivot(Vector3(0,30,0),Vector3((-.17 if preview_only else -.52)+sin(t*4)*.05,-.18*atk,skill*.25))
 	var head=local_frame
 	head.basis=head.basis.scaled_local(Vector3(.84,.84,.84))
@@ -249,27 +262,52 @@ func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,s
 		part("b",Vector3(0,36,0),Vector3(6,19,7),GOLD,Vector3(0,0,-.4))
 		for j in 4: part("b",Vector3(15+5*(j%2),14+5*(j/2),28),Vector3(5,5,3),"d927ff" if j in [0,3] else DARK)
 	elif h==19:
-		# 方块骑士：棕发、方形面甲、蓝青护目镜
-		part("b",Vector3.ZERO,Vector3(46,42,44),"6d4a2e")
-		part("b",Vector3(0,12,2),Vector3(48,15,46),"4d3524")
-		part("b",Vector3(0,-8,17),Vector3(40,18,12),"d9a87a")
+		# 粉色长发猫耳少女：白色团子小生物帽、亮蓝大眼、小虎牙与粉色长侧发。
+		part("s",Vector3.ZERO,Vector3(46,42,44),"ff9ec7")
+		part("s",Vector3(0,-36,-4),Vector3(30,22,24),"ff9ec7")
 		for k in [-1,1]:
-			part("b",Vector3(k*10,2,25),Vector3(7,5,3),"2a2030")
-			part("b",Vector3(k*23,6,0),Vector3(6,18,22),"8a5a33")
-		part("b",Vector3(0,-13,24),Vector3(14,3,2),"8a5a33")
-		part("b",Vector3(0,23,10),Vector3(9,7,9),"43d5ff")
+			part("s",Vector3(k*24,-20,-4),Vector3(14,42,18),"ff9ec7")
+			part("s",Vector3(k*26,-39,-3),Vector3(11,18,14),"ffb3d5")
+		part("s",Vector3(0,-2,13),Vector3(38,32,26),"ffe2d8")
+		for j in range(-2,3):
+			part("s",Vector3(j*7,13-absf(j)*1.2,21),Vector3(10,15+2*sin(j*1.7),9),"ffb2d3",Vector3(0,0,j*.16))
+		for k in [-1,1]:
+			part("c",Vector3(k*20,24,0),Vector3(21,25,16),"ff9ec7",Vector3(0,0,-k*.22))
+			part("c",Vector3(k*20,22,6),Vector3(11,15,7),"fff2f7",Vector3(0,0,-k*.22))
+		# 白色团子小生物帽子：圆团身体、两个小黑点眼和侧边小尾巴。
+		part("s",Vector3(0,22,4),Vector3(44,22,36),"fffaf7")
+		part("s",Vector3(0,30,3),Vector3(29,20,27),"fffaf7")
+		part("s",Vector3(13,26,4),Vector3(11,11,11),"fffaf7")
+		for k in [-1,1]: part("s",Vector3(k*5,29,16),Vector3(4,4,2),"342436")
+		# 亮蓝色大眼、小嘴与小虎牙。
+		for k in [-1,1]:
+			part("s",Vector3(k*9,-2,24),Vector3(12,14,5),"3f8cff")
+			part("s",Vector3(k*9,-3,26),Vector3(8,10,3),"8de2ff")
+			part("s",Vector3(k*9,-2,27),Vector3(4,6,2),"1c2a55")
+			part("s",Vector3(k*9-1.6,1,28),Vector3(2.4,2.4,1.5),WHITE)
+		part("s",Vector3(0,-10,24),Vector3(7,4,3),"ff7f9e")
+		part("b",Vector3(3,-9,25),Vector3(2.5,3,1.5),WHITE)
+		part("s",Vector3(17,12,18),Vector3(5,5,3),"ff4d6d")
+		part("b",Vector3(19,15,18),Vector3(4,2,2),"65c96f",Vector3(0,0,-.5))
 	elif h==20:
-		# 闪电英雄：红色头套、白色大眼罩、黑色山羊胡、头顶黄色闪电与白色耳罩
+		# 闪电英雄：红色头套、白色大眼罩与黑瞳、笑口白牙、黑山羊胡、白护耳、头顶折线黄闪电。
 		part("s",Vector3(0,2,0),Vector3(50,44,46),"e2352e")
 		for k in [-1,1]:
-			part("s",Vector3(k*11,5,27),Vector3(13,16,8),"fbf7ee")
-			part("s",Vector3(k*11,3,32),Vector3(4,5,2),DARK,Vector3(0,0,k*.15))
-			part("c",Vector3(k*26,4,0),Vector3(8,16,14),"fbf7ee")
-		part("b",Vector3(0,-9,27),Vector3(10,6,5),"2b2320")
-		part("b",Vector3(0,-16,26),Vector3(5,9,4),"2b2320")
-		part("b",Vector3(-2,23,2),Vector3(8,16,6),"ffd63b",Vector3(0,0,.5))
-		part("b",Vector3(3,36,2),Vector3(8,16,6),"ffd63b",Vector3(0,0,-.55))
-		part("b",Vector3(14,-9,26),Vector3(3,7,3),"fbf7ee")
+			part("s",Vector3(k*11,6,24),Vector3(16,19,9),"fffdf6")
+			part("s",Vector3(k*11,5,30),Vector3(5.5,7,3),"222038")
+			part("s",Vector3(k*11-1.8,8,32),Vector3(2.2,2.2,1.4),WHITE)
+			part("d",Vector3(k*25,3,0),Vector3(13,7,16),"fffdf6",Vector3(0,0,PI/2))
+			part("d",Vector3(k*29,3,0),Vector3(7,2,9),"d9e4f0",Vector3(0,0,PI/2))
+		part("s",Vector3(0,-7,24),Vector3(22,10,5),"fffdf6")
+		part("s",Vector3(0,-7,27),Vector3(14,5,2.4),"7d1f27")
+		part("b",Vector3(0,-5,28.5),Vector3(15,2.6,1.6),"fffdf6")
+		part("b",Vector3(0,-15,25),Vector3(7,11,4),"25202a")
+		for k in [-1,1]:
+			part("b",Vector3(k*4,-15,24),Vector3(4,8,3),"25202a",Vector3(0,0,k*.35))
+		part("b",Vector3(-2,21,2),Vector3(8,16,5),"ffd63b",Vector3(0,0,.55))
+		part("b",Vector3(4,30,2),Vector3(8,14,5),"ffd63b",Vector3(0,0,-.62))
+		part("s",Vector3(-21,9,-10),Vector3(12,10,10),"c92b2b")
+		part("b",Vector3(-27,1,-13),Vector3(7,17,4),"c92b2b",Vector3(0,0,.42))
 	else:
 		part("b" if h in [2,9,15] else "s",Vector3.ZERO,Vector3(54,48,50),hair)
 		var skin="ffd1a1"
@@ -336,7 +374,14 @@ func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,s
 		if h==18 and k<0 and held.WeaponL: lift=-.35
 		local_frame=trunk*pivot(Vector3(k*(21 if h>=17 else 19),8,0),Vector3(lift,sway,k*ult*.5))
 		part("s",Vector3(0,-4,5),Vector3(14,17,21) if h<17 else Vector3(16,19,23),color)
-		part("s",Vector3(0,-5,15+atk*10),Vector3.ONE*(22 if h==0 else 14),GOLD if h==0 else DARK)
+		if h==19:
+			part("d",Vector3(0,-4,12),Vector3(16,5,15),"fffdf8",Vector3(PI/2,0,0))
+			part("s",Vector3(0,-5,17+atk*10),Vector3.ONE*13,"ffe2d8")
+		elif h==20:
+			part("d",Vector3(0,-4,12),Vector3(16,5,16),"fffaf2",Vector3(PI/2,0,0))
+			part("s",Vector3(0,-5,18+atk*10),Vector3.ONE*15,"fffaf2")
+		else:
+			part("s",Vector3(0,-5,15+atk*10),Vector3.ONE*(22 if h==0 else 14),GOLD if h==0 else DARK)
 		if h==2:
 			for j in (2 if form else 1): part("b",Vector3(k*9,j*18-9,atk*17),Vector3.ONE*15,hair)
 		if k<0 and h not in [5,7,17,18,19,20]: continue
@@ -380,20 +425,21 @@ func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,s
 					if not held.Weapon: continue
 					var hsw=lerpf(-1.15,1.45,phase) if action==2 else (cast*2.2 if action==4 else 0.)
 					local_frame=local_frame*pivot(Vector3(0,0,8),Vector3(hsw,0,0))
-					part("b",Vector3(0,0,6),Vector3(6,36,6),"8a5a33")
-					part("b",Vector3(0,0,27),Vector3(36,27,34),"59606e")
-					part("b",Vector3(0,0,45),Vector3(40,8,38),GOLD)
-					part("b",Vector3(0,0,35),Vector3(31,22,4),"8a9290")
-					part("b",Vector3(0,0,46),Vector3(10,10,5),"43d5ff")
+					part("b",Vector3(0,0,6),Vector3(6,36,6),"e998b9")
+					part("b",Vector3(0,0,27),Vector3(36,27,34),"d7e0ea")
+					part("b",Vector3(0,0,45),Vector3(40,8,38),"ffd15c")
+					part("b",Vector3(0,0,35),Vector3(31,22,4),"f4f8fc")
+					part("b",Vector3(0,0,46),Vector3(10,10,5),"55b9ff")
+					part("s",Vector3(0,10,10),Vector3(8,6,6),"ff6fa8")
 				else:
 					if not held.WeaponL: continue
 					var tsw=cast*1.1 if action==4 else 0.
 					local_frame=local_frame*pivot(Vector3(0,0,8),Vector3(tsw,0,0))
-					part("b",Vector3(0,0,5),Vector3(7,8,52),"9a6a2f")
-					part("b",Vector3(0,0,31),Vector3(15,6,5),GOLD)
+					part("b",Vector3(0,0,5),Vector3(7,8,52),"e9b84a")
+					part("b",Vector3(0,0,31),Vector3(15,6,5),"fff2b0")
 					for j in [-1,0,1]:
-						part("b",Vector3(j*6,0,58),Vector3(4,4,28),"c9d4dd")
-						part("c",Vector3(j*6,0,73),Vector3(5,5,11),"8efcff",Vector3(PI/2,0,0))
+						part("b",Vector3(j*6,0,58),Vector3(4,4,28),"ffd86b")
+						part("c",Vector3(j*6,0,73),Vector3(5,5,11),"fff0b8",Vector3(PI/2,0,0))
 			20:
 				if not held.Weapon: continue
 				part("s",Vector3(0,0,8),Vector3(16,16,16),"fbf7ee")
@@ -545,7 +591,7 @@ func sync(view):
 			# 客户端快照没有 extra，只从 ball_n 读取绘制数量；本地则按 extra.balls 剩余时间过滤。
 			var ball_n=0
 			var ex=b.get("extra",{})
-			if ex is Dictionary and ex.get("balls",[]) is Array and b.has("extra"):
+			if ex is Dictionary and ex.has("balls") and ex["balls"] is Array:
 				for e in ex["balls"]:
 					if float(e)>game.elapsed: ball_n+=1
 			else:

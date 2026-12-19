@@ -134,15 +134,26 @@ func picker():
 		box(p.x,p.y,128,112,c.darkened(0.38),14)
 		box(p.x,p.y+80,128,32,GOLD if active else INK,10)
 		art.draw_card(self,i,card_area(p),clock+i)
-		txt("壮壮妈" if i==10 else R.DATA[i][0],p.x,p.y+103,16,INK if active else Color.WHITE,128)
+		var card_name="壮壮妈" if i==10 else R.DATA[i][0]
+		if card_name.length()>12:
+			var half=ceili(card_name.length()/2.0)
+			txt(card_name.substr(0,half),p.x,p.y+94,10,INK if active else Color.WHITE,128)
+			txt(card_name.substr(half),p.x,p.y+107,10,INK if active else Color.WHITE,128)
+		else:
+			txt(card_name,p.x,p.y+103,16,INK if active else Color.WHITE,128)
 	var h=R.DATA[chosen]
 	box(835,22,400,682,INK,30)
 	var c=Color(R.TINT[chosen])
 	disc(1035,150,110,c.darkened(0.38))
 	draw_arc(Vector2(1035,150),113,0,TAU,64,c,3,true)
 	portrait(1035,151,260)
-	txt(R.full_name(chosen) if chosen==5 else h[0]+"  ·  "+h[1],838,291,23 if chosen!=10 else 19,Color.WHITE,394)
-	txt("生命 %d     移速 %d"%[R.HP[chosen],R.SPEED[chosen]],838,322,18,MINT,394)
+	if chosen==19:
+		txt(R.full_name(chosen),838,285,14,Color.WHITE,394)
+		txt(h[1],838,305,16,GOLD,394)
+		txt("生命 %d     移速 %d"%[R.HP[chosen],R.SPEED[chosen]],838,324,18,MINT,394)
+	else:
+		txt(R.full_name(chosen) if chosen==5 else h[0]+"  ·  "+h[1],838,291,23 if chosen!=10 else 19,Color.WHITE,394)
+		txt("生命 %d     移速 %d"%[R.HP[chosen],R.SPEED[chosen]],838,322,18,MINT,394)
 	for i in 3:
 		var y=342+80*i
 		box(849,y,372,74,Color("213762"))
@@ -184,7 +195,7 @@ func _draw():
 		portrait(344,357,566)
 		for p in [Vector2(111,237),Vector2(547,179),Vector2(125,477),Vector2(553,453)]:
 			spark(p,32,Color.WHITE)
-		txt(R.DATA[chosen][0]+"    ·    "+R.DATA[chosen][1],65,646,23,Color.WHITE,560)
+		txt(R.DATA[chosen][0]+"    ·    "+R.DATA[chosen][1],65,646,13 if chosen==19 else 23,Color.WHITE,560)
 		box(683,76,487,556,Color("0b2144"),35)
 		txt("T I D E    /    A R E N A",683,134,20,MINT,487)
 		txt("潮汐乱斗",683,219,74,Color.WHITE,487)
@@ -261,7 +272,8 @@ func arena(quiet=false):
 		if b.rooted>0: label="定身"
 		if b.stun>0: label="眩晕"
 		if b.ghost>0: label="幽灵"
-		outline(label,pos-Vector2(0,26),16,c)
+		if b.hero==19: label=fit(label,13,150)
+		outline(label,pos-Vector2(0,26),16 if b.hero!=19 else 13,c)
 		outline(str(int(b.hp)),pos-Vector2(0,5),20,Color.WHITE)
 		box(pos.x-46,pos.y,92,13,INK,6)
 		box(pos.x-43,pos.y+3,86*clampf(float(b.hp)/b.maxhp,0,1),7,c,4)
@@ -473,8 +485,8 @@ func scoreboard():
 			disc(x+32,y+2,19,Color(R.TINT[b.hero]).darkened(.34))
 			art.draw_avatar(self,b.hero,Vector2(x+32,y+3),42)
 			if b.dead>0: disc(x+32,y+2,19,Color("1a142bbf"))
-			var name=fit(R.DATA[b.hero][0] if b.hero!=10 else "壮壮妈",20,112)
-			txt(("你  " if mine else "")+name,x+62,y+8,20,Color("7dffb1") if mine else Color.WHITE,132)
+			var name=fit(R.DATA[b.hero][0] if b.hero!=10 else "壮壮妈",20 if b.hero!=19 else 13,112)
+			txt(("你  " if mine else "")+name,x+62,y+8,20 if b.hero!=19 else 13,Color("7dffb1") if mine else Color.WHITE,132)
 			txt(tag(b),x+62,y+26,14,Color("93b4e6"),80)
 			var values=[b.k,b.d,b.a,b.damage]
 			for j in 4:
@@ -537,9 +549,10 @@ func results():
 			var y=214+row*59
 			var c=tint(a.id)
 			var hero_name=R.DATA[a.hero][0] if a.hero!=10 else "壮壮妈"
+			if a.hero==19: hero_name=fit(hero_name,12,135)
 			var labels=["你" if a.id==me else tag(a),hero_name,a.k,a.d,a.damage]
 			for j in 5:
-				txt(labels[j],[604,737,888,987,1093][j],y,21,c,[116,139,99,99,124][j])
+				txt(labels[j],[604,737,888,987,1093][j],y,21 if not (j==1 and a.hero==19) else 12,c,[116,139,99,99,124][j])
 			row+=1
 
 var origin=Vector2.ZERO

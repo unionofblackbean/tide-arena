@@ -50,7 +50,7 @@ func _initialize():
 	g.cast(b,0)
 	assert(not g.hidden(b))
 	a.safe=0
-	g.damage(b,a,1400)
+	g.damage(b,a,2000)
 	assert(a.dead==3 and b.k==1 and g.score(1)==1 and g.score(0)==0)
 	for i in 181: g.tick(1.0/60,[])
 	assert(a.p.y>1300 and a.dead==0 and a.hp==a.maxhp and a.safe>0)
