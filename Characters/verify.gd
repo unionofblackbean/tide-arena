@@ -37,7 +37,8 @@ func run():
 			field.flush()
 			var actor=field.puppets.pool[i][0]
 			var parts=actor.parts
-			verify(actor.root.visible and actor.mode==[0,0,0,0,0,1,2][j],[i,j,"mode"])
+			var mode=3 if i==4 and j==4 else [0,0,0,0,0,1,2][j]
+			verify(actor.root.visible and actor.mode==mode,[i,j,"mode"])
 			var held=preload("res://held.gd").shown(i,action,.5)
 			for group in held:
 				if parts.has(group):
@@ -50,6 +51,8 @@ func run():
 			if j==2 and i in [8,13]:
 				var bore=parts.Weapon[0].global_basis.x.normalized()
 				verify(bore.dot(Vector3.BACK)>.99,[i,"forward barrel",bore])
+			if i in [0,17,18,19,20]:
+				verify(parts.has("Face") and parts.Face[0].mesh.get_faces().size()>100,[i,"modeled face"])
 			if j==0:
 				print("%02d "%i,parts.keys())
 				idle=parts.ArmR[0].transform

@@ -72,6 +72,20 @@ void vertex()""").replace("norm=normalize", """
 	hoop.rings=32
 	hoop.ring_segments=6
 	shapes.r=hoop
+	shapes.x=BoxMesh.new()
+	var crystal=SurfaceTool.new()
+	crystal.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 6:
+		var a=Vector2.RIGHT.rotated(i*TAU/6.)*.5
+		var b=Vector2.RIGHT.rotated((i+1)*TAU/6.)*.5
+		var lo=Vector3(a.x,-.35,a.y)
+		var hi=Vector3(a.x,.26,a.y)
+		var next_lo=Vector3(b.x,-.35,b.y)
+		var next_hi=Vector3(b.x,.26,b.y)
+		for v in [lo,hi,next_hi,lo,next_hi,next_lo,hi,Vector3(0,.5,0),next_hi,next_lo,Vector3(0,-.5,0),lo]:
+			crystal.add_vertex(v)
+	crystal.generate_normals()
+	shapes.i=crystal.commit()
 	var block=BoxMesh.new()
 	block.size=Vector3.ONE
 	block.subdivide_width=3

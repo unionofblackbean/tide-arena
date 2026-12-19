@@ -475,7 +475,7 @@ func receive(n:int,packet:PackedByteArray):
 	game.effects=data[3]
 	game.objects=[]
 	for o in data[4]:
-		game.objects.append({"id":o[0],"type":o[1],"p":o[2],"r":o[3],"stage":o[4],"life":o[5],"fraction":o[6]})
+		game.objects.append({"id":o[0],"type":o[1],"p":o[2],"r":o[3],"stage":o[4],"life":o[5],"fraction":o[6],"dir":o[7]})
 	play_events()
 	if "--smoke" in args and n%60==0: print("sync ",n," ",me," ",game.players[me].p," ",game.players[me].cd)
 	if game.left<=0: finish()
@@ -671,7 +671,7 @@ func ability(move:Vector2,aim:Vector2,mask:int):
 
 # Eight bytes per visible shot: position, direction, owner/class, drawing kind and height.
 # Only the host simulates collision, hit and lifetime; clients only restore display shape.
-const SHOT_KINDS=["a","missile","bean","code"]
+const SHOT_KINDS=["a","missile","bean","code","basketball","raid_rocket","flame","yarn","chicken","ice","lantern"]
 func packet_for(i):
 	var data=game.snapshot(i)
 	# Compact visible combatants into a fixed field order.

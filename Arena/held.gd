@@ -17,7 +17,7 @@ const HELD={
 	11:{"Weapon":[0]},
 	12:{"Weapon":[0]},
 	13:{"Weapon":[0,1]},
-	14:{"Weapon":[0,1]},
+	14:{"Weapon":[0,1,2]},
 	15:{"Weapon":[0]},
 	16:{"Weapon":[0]},
 	17:{"Weapon":[0],"WeaponL":[1]},
@@ -35,6 +35,7 @@ static func shown(h,action,phase,sheathed=false):
 	var row=HELD.get(h,{})
 	for name in row:
 		if (action-2) in row[name]: out[name]=true
+	if h==14 and action==4 and phase>.20: out.Weapon=false
 	if sheathed: out["Weapon"]=false
 	return out
 

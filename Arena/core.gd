@@ -46,8 +46,9 @@ var serial=0
 func dict_player(i,h=0):
 	return {"id":i,"hero":h,"p":SPAWN[i],"aim":(SIZE/2-SPAWN[i]).normalized(),"hp":R.HP[h],"maxhp":R.HP[h],
 		"cd":[0.0,0.0,0.0],"dead":0.0,"safe":1.5,"reveal":0.0,"hit":0.0,"energy":0.0,"mult":1.0,"speed":R.SPEED[h],
+		"pose":0,"windup":0.0,"cast_aim":Vector2.DOWN,"roll":0.0,"freeze":0.0,"charge":0.0,"charge_len":0.0,"stealth":false,
 		"shield":0.0,"slow":0.0,"dodge":0.0,"stun":0.0,"blind":0.0,"ult":0.0,"weaken":0.0,"hold":false,
-		"moving":false,"charges":0,"extra":{},"info":"","action":0,"time":1.0,"seq":0,"hitseq":0,"ghost":0.0,
+		"moving":false,"move_dir":Vector2.ZERO,"charges":0,"extra":{},"info":"","action":0,"time":1.0,"seq":0,"hitseq":0,"ghost":0.0,
 		"k":0,"d":0,"a":0,"damage":0,"bot":true,"walk":0.0,"mist":0.0,"bug":0.0,"lag":0.0,"buff":0.0,"form":0,"distance":-1.0,"paving":0.0,"drag":0.0,"locked":0.0,"lock_id":-1,"rooted":0.0,"alt":0.0}
 
 func clear_line(a,b):
@@ -65,10 +66,10 @@ func hidden(p):
 
 func visible(a,b):
 	if b.dead!=0: return false
+	if b.get("stealth",false) and not allied(a.id,b.id): return false
 	if b.locked>0 and a.id==b.lock_id: return true
 	if allied(a.id,b.id) or (a.hero==5 and a.ult>0): return true
 	var d=a.p.distance_to(b.p)
-	if b.hero==10 and b.ult>0 and b.reveal<=0 and d>72: return false
 	return d<(165 if a.blind>0 or a.mist>0 else 600) and (d<96 or not hidden(b))
 
 func target(a):
@@ -112,10 +113,10 @@ func bot_input(a):
 	var melee=a.hero in [0,4,7,9,10,12,14,16,17,19]
 	var step=dir*clampf((dist-(56 if melee else 215))/65,-1,1)+dir.orthogonal()*sin(elapsed*2+a.id)*0.55
 	var mask=7
-	if a.hero==12 and a.energy<25 and a.buff<=0: mask=1
+	if a.hero==12 and a.energy<10 and a.buff<=0: mask=1
 	if a.hero==9 and dist<125: mask=5
-	if a.hero==10: mask=6 if dist<185 else 1
-	if a.hero==14 and dist>125: mask=6
+	if a.hero==10: mask=1 if a.stealth else (7 if dist<360 else 1)
+	if a.hero==14 and dist>125: mask=6|1
 	return [step,dir.rotated(sin(elapsed*4+a.id)*0.15),mask if dist<385 or not melee else 0]
 
 func move_player(a,v):
@@ -132,7 +133,16 @@ func move_player(a,v):
 				if w.has_point(next) and not w.has_point(a.p):
 					valid=false
 					break
-		if valid: a.p=next
+		if valid and not barrier_blocks(a,a.p,next): a.p=next
+
+func barrier_blocks(a,from,to):
+	for o in objects:
+		if o.type!="ice_box" or o.ttl<=0 or allied(a.id,o.id): continue
+		var bounds=Rect2(o.p-Vector2.ONE*o.r,Vector2.ONE*o.r*2)
+		if bounds.has_point(from):
+			if not bounds.has_point(to): return true
+		elif blocked(bounds,from,to): return true
+	return false
 
 func ranking():
 	var order=players.duplicate()
@@ -184,8 +194,11 @@ func heal(a,n):
 func fx(pos,radius,hero_id,time=0.3):
 	if effects.size()<28: effects.append([pos,time,radius,hero_id,time])
 
+func blast(pos,radius,hero_id):
+	if effects.size()<48: effects.append([pos,.65,radius,hero_id,.65,"smoke"])
+
 func shoot(a,dir,speed,dmg,range_px,kind="a",radius=28,pos=null):
-	var s=[a.p if pos==null else pos,dir.normalized()*speed,a.id,1 if kind=="e" else (2 if kind=="q" else 0),range_px/float(speed),dmg,kind,radius,{}]
+	var s=[a.p if pos==null else pos,dir.normalized()*speed,a.id,1 if kind in ["e","ice","chicken","raid_rocket"] else (2 if kind in ["q","lantern","missile"] else 0),range_px/float(speed),dmg,kind,radius,{}]
 	shots.append(s)
 	return s
 

@@ -111,7 +111,8 @@ func tick(dt,inputs):
 		if not b.get("dummy",false): continue
 		if b.kind==2 and moving:
 			var turn=clock_t*1.15+b.id
-			b.p=(b.anchor+Vector2(cos(turn)*86,sin(turn*0.8)*44)).clamp(Vector2.ONE*24,SIZE-Vector2.ONE*24)
+			var next=(b.anchor+Vector2(cos(turn)*86,sin(turn*0.8)*44)).clamp(Vector2.ONE*24,SIZE-Vector2.ONE*24)
+			if b.stun<=0. and not barrier_blocks(b,b.p,next): b.p=next
 		if b.hp<b.maxhp:
 			b.regen+=dt
 			if b.regen>=REGEN_DELAY: b.hp=mini(b.maxhp,b.hp+roundi(REGEN_RATE*dt))
@@ -125,8 +126,16 @@ func ready_skills():
 	var a=players[0]
 	a.cd=[0.0,0.0,0.0]
 	a.energy=100.0
-	a.charges=maxi(a.charges,[0,3,0,0,0,0,3,0,3,0,0,0,0,20,0,3,0,3,3][a.hero])
+	a.charges=maxi(a.charges,[0,3,3,0,0,0,3,0,3,0,0,0,0,20,0,3,0,3,3,0,0][a.hero])
 	a.ult=0.0
+	a.stealth=false
+	a.charge=0.0
+	a.windup=0.0
+	a.roll=0.0
+	a.freeze=0.0
+	if a.hero==8: a.extra.power=0
+	for o in objects:
+		if o.id==a.id and o.type in ["ice_box","rain"]: o.ttl=0.
 	a.weaken=0.0
 	a.slow=0.0
 	a.stun=0.0
@@ -162,6 +171,12 @@ func reset():
 			b.regen=0.0
 			b.taken=0.0
 		else:
+			init_hero(b)
+			b.charge=0.0
+			b.windup=0.0
+			b.roll=0.0
+			b.ult=0.0
+			b.stealth=false
 			b.hp=b.maxhp
 			b.dead=0.0
 			b.p=HOME

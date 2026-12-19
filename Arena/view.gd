@@ -229,7 +229,7 @@ func ambience(a):
 	if a.mist>0 or a.blind>0:
 		draw_circle(screen(a.p),610,Color("192541c7"),false,910)
 	if a.bug>0 or a.lag>0:
-		for i in range(4 if a.bug>0 else 1):
+		for i in (clampi(1+floori((2.4-a.bug)/.34),1,4) if a.bug>0 else 1):
 			var x=121+i*261
 			var y=135+(i%2)*224
 			box(x,y,222,61,INK,8)
@@ -268,9 +268,9 @@ func arena(quiet=false):
 		var label=R.DATA[b.hero][0] if b.hero!=10 else "壮壮妈"
 		if b.get("dummy",false): label="木桩" if b.kind==1 else "移动靶"
 		if b.id==me: label="我  "+label
-		if game.hidden(b): label="隐  "+label
+		if game.hidden(b) or b.stealth: label="隐  "+label
 		if b.rooted>0: label="定身"
-		if b.stun>0: label="眩晕"
+		if b.stun>0: label="冰封" if b.freeze>0. else "眩晕"
 		if b.ghost>0: label="幽灵"
 		if b.hero==19: label=fit(label,13,150)
 		outline(label,pos-Vector2(0,26),16 if b.hero!=19 else 13,c)

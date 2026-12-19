@@ -197,6 +197,7 @@ func site_tick(o,dt):
 		"drop":
 			if o.ttl<=0:
 				_area(a,o.p,o.r,98,"rain")
+				blast(o.p,o.r,a.hero)
 				var block=build(a,"brick",o.p)
 				block.site=o.site
 		"giant":

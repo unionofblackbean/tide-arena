@@ -19,7 +19,7 @@ func kit_init(a):
 			a.extra.focus=-1
 		7:
 			a.shield=260
-			a.extra={"hurt":-8.,"won":false,"weak":0.,"loose":false,"pounce":0.}
+			a.extra={"hurt":-8.,"won":false,"weak":0.,"loose":false}
 
 func _gain(a,n):
 	if a.hero==2: n*=0.08 if a.ult>0 else 0.34
@@ -80,6 +80,7 @@ func _assist_target(a,dir,radius,spread=0.9):
 func _place(a,p):
 	# Resolve the final point against walls, allowing a teleport across a wall.
 	var v=p-a.p
+	if barrier_blocks(a,a.p,p): return
 	for i in range(12,-1,-1):
 		var origin=a.p
 		move_player(a,v*(i/12.))
@@ -120,8 +121,7 @@ func kit_cast(a,i):
 			elif i==1:
 				var eggs=_owned(a,"egg")
 				if eggs.size()>=3: eggs.front().ttl=0
-				var o=obj(a,"egg",_spawn_point(a,68),16.,28.)
-				o.phase=eggs.size()*TAU/3
+				obj(a,"egg",_spawn_point(a,68),16.,28.)
 				a.cd[1]=5.
 			else:
 				a.ult=2.1
@@ -131,24 +131,30 @@ func kit_cast(a,i):
 			if i==0:
 				if a.ult>0:
 					_fire_missile(a)
-					a.cd[0]=1.2
+					a.cd[0]=0.72
 				else:
-					var close=_cone(a,112)
+					var close=_cone(a,120,-.25)
+					if close.is_empty() and a.pose==0:
+						var nearby=_closest(a,a.p,116.)
+						if nearby!=null and nearby.alt<=44.:
+							a.aim=a.p.direction_to(nearby.p)
+							a.cast_aim=a.aim
+							close=[nearby]
+							a.pose=1
 					if not close.is_empty():
 						for b in close: damage(a,b,156)
 						a.cd[0]=0.55
 						fx(a.p+a.aim*70,54,1)
-					else:
-						var s=shoot(a,a.aim,730,160,535,"a",33)
+					elif a.pose==0:
+						var s=shoot(a,a.aim,730,160,535,"basketball",33,a.p+a.aim*35)
 						s[8].bounce=3
 						s[8].lob=true
 						a.cd[0]=0.78
+					else: a.cd[0]=.55
 			elif i==1:
-				var raid=obj(a,"raid",a.p,1.85,74.)
-				raid.start=a.p
-				raid.dir=_assist(a,a.aim,8.,640.)
+				var raid=obj(a,"raid",a.p,1.95,105.)
+				raid.dir=a.aim
 				raid.index=0
-				raid.stops=[0,0,0,0,0,0]
 				a.cd[1]=14.
 			else:
 				a.ult=8.
@@ -160,7 +166,7 @@ func kit_cast(a,i):
 		2: return _frame_cast(a,i)
 		3:
 			if i==0:
-				shoot(a,a.aim,755,137 if a.ult>0 else 102,525)
+				shoot(a,a.aim,755,137 if a.ult>0 else 102,525,"flame",28,a.p+a.aim*35)
 				a.cd[0]=0.38
 			elif i==1:
 				var o=obj(a,"fire",_spawn_point(a,300),3.8,147.)
@@ -174,27 +180,32 @@ func kit_cast(a,i):
 		5: _planner_cast(a,i)
 		6:
 			if i==0:
-				shoot(a,a.aim,750,98,540)
+				shoot(a,a.aim,750,98,540,"yarn",28,a.p+a.aim*32)
 				a.cd[0]=0.43
 			elif i==1:
 				if a.charges<1: return false
 				a.charges-=1
-				a.cd[1]=0.34
+				a.cd[1]=.65
 				var p=_spawn_point(a,256)
 				for cat in _owned(a,"cat"):
-					if p.distance_to(cat.p)<110:
+					if p.distance_to(cat.p)<88:
 						cat.ttl=0
-						_area(a,(p+cat.p)/2,159,270)
+						var center=(p+cat.p)/2
+						_area(a,center,159,270)
+						blast(center,159,6)
 						return true
 				obj(a,"cat",p,13.,31.)
 			else:
-				var count=0
-				for o in objects:
-					if o.id==a.id and o.type in ["light","cat"] and o.ttl>0:
-						count+=1
-						o.ttl=0
-				var tiger=obj(a,"tiger",a.p,8.,50.)
-				tiger.power=52+mini(6,count)*14
+				var cats=_owned(a,"cat")+_owned(a,"light")
+				if cats.is_empty(): cats.append(obj(a,"tiger",a.p-a.aim*62.,8.,31.))
+				for n in cats.size():
+					var cat=cats[n]
+					cat.type="tiger"
+					cat.ttl=8.
+					cat.power=52.
+					cat.slot=n
+					cat.count=cats.size()
+					cat.next=cat.age+.18+n*.14
 				a.cd[2]=18.
 				a.ult=8.
 		7: return _collar_cast(a,i)
@@ -204,15 +215,45 @@ func target_id(a):
 	var b=target(a)
 	return b.id if b!=null else -1
 
-# 科奇曼 Q：从左右短翼挂架交替发射 AGM-114K，1.2 秒硬间隔；激光半主动自动跟踪准星附近可见敌人，无目标飞向跟踪点。
 func _fire_missile(a):
 	var x=a.extra
 	x.pylon=-int(x.get("pylon",1))
-	var dir=a.aim.normalized()
-	var lock=_assist_target(a,dir,560.,0.85)
-	var s=shoot(a,dir,660,215,1500,"missile",24,a.p+dir*36+dir.orthogonal()*x.pylon*46.)
-	s[8]={"air":true,"guide":lock.id if lock!=null else -1,"tx":a.p+dir*760.,"alt":maxf(60.,a.alt),"side":x.pylon}
-	fx(s[0],26,1,0.16)
+	var dir=a.aim
+	var lock=null
+	var score=INF
+	for b in near(a.p,840.,a):
+		if b.alt>44. or b.ghost>0 or b.stealth: continue
+		var rank=a.p.distance_to(b.p)-160.*dir.dot(a.p.direction_to(b.p))
+		if rank<score:
+			score=rank
+			lock=b
+	var start=a.p+dir*36+dir.orthogonal()*x.pylon*46.
+	var goal=lock.p if lock!=null else a.p+dir*610.
+	_rocket(a,start,goal,maxf(60.,a.alt),250.,lock.id if lock!=null else -1)
+
+func _rocket(a,start,goal,height,power,lock=-1,kind="missile"):
+	goal=goal.clamp(Vector2.ONE*12,SIZE-Vector2.ONE*12)
+	var s=shoot(a,start.direction_to(goal),775.,power,1200.,kind,24.,start)
+	s[8]={"guide":lock,"tx":goal,"alt":height,"height":height}
+
+func _rocket_step(a,s,dt):
+	var x=s[8]
+	if x.guide>=0:
+		var b=players[x.guide]
+		if b.dead<=0 and b.alt<=44. and not b.stealth: x.tx=b.p
+	var dir=s[0].direction_to(x.tx)
+	s[1]=dir*775.
+	s[0]=s[0].move_toward(x.tx,775.*dt)
+	x.alt=maxf(8.,minf(x.alt,x.height*s[0].distance_to(x.tx)/300.))
+	s[4]-=dt
+	if s[0].distance_squared_to(x.tx)>.01 and s[4]>0.: return false
+	var radius=82. if s[6]=="missile" else 54.
+	for b in near(s[0],radius,a):
+		if b.alt>44.: continue
+		var falloff=lerpf(1.,.4,b.p.distance_to(s[0])/radius)
+		damage(a,b,s[5]*falloff,s[6] if s[6]=="missile" else "e")
+	blast(s[0],radius,1)
+	return true
 
 func _frame_cast(a,i):
 	var x=a.extra
@@ -227,7 +268,7 @@ func _frame_cast(a,i):
 			fx(a.p+a.aim*86,72,2)
 		if close.is_empty() or a.ult>0:
 			x.round+=1
-			var s=shoot(a,a.aim,810,62 if x.round%5==0 else 35,660)
+			var s=shoot(a,a.aim,810,62 if x.round%5==0 else 35,660,"a",28,a.p+a.aim*36)
 			s[8].guide=target_id(a)
 			s[8].orb=x.round%5==0
 		var factor=1.0
@@ -274,7 +315,7 @@ func _frame_cast(a,i):
 			x.gaze[enemy.id]=elapsed+6.
 			x.stacks[enemy.id]=5
 			x.expiry[enemy.id]=elapsed+5.
-			damage(a,enemy,62,"q")
+			damage(a,enemy,120,"q")
 		obj(a,"void",a.p,4.,235.)
 	return true
 
@@ -282,6 +323,7 @@ func _blood_cast(a,i):
 	var x=a.extra
 	if i==0:
 		x.combo=0 if elapsed-x.last>1.2 else (x.combo+1)%4
+		a.form=x.combo
 		x.last=elapsed
 		if x.combo==2: dash(a,a.aim*87)
 		var scale=1.+0.42*(1.-float(a.hp)/a.maxhp)
@@ -311,7 +353,7 @@ func _blood_cast(a,i):
 		field.lost=maxi(0,a.maxhp-a.hp)
 		field.next=1.
 		x.finish=field.lost
-		_area(a,a.p,305,field.lost*0.16,"q")
+		for b in near(a.p,305.,a): damage(a,b,field.lost*.16,"q")
 
 
 func _planner_cast(a,i):
@@ -340,12 +382,10 @@ func _planner_cast(a,i):
 		var max_count=6 if a.ult>0 else 3
 		var existing=_owned(a,"cube")
 		if existing.size()>=max_count: _detonate(a,existing.front())
-		var c=obj(a,"cube",_spawn_point(a,425 if a.ult>0 else 228),35.,44.)
+		var c=obj(a,"cube",_spawn_point(a,425 if a.ult>0 else 228),1.25,44.)
 		c.stored=0.
 		c.stage=1
-		c.evo=0.
-		c.pulse=5.
-		c.taunt=0.
+		c.fuse=1.25
 		a.cd[1]=0.75 if a.ult>0 else (2. if absf(x.good-x.evil)<=100 else 4.)
 	else:
 		a.ult=6.5
@@ -358,10 +398,14 @@ func _planner_cast(a,i):
 		for o in _owned(a,"cube"): o.stage=mini(3,o.stage+1)
 
 func _detonate(a,c):
-	if c.ttl<=0: return
+	if c.get("exploded",false): return
+	c.exploded=true
 	c.ttl=0.
 	var factor=1.+floorf(a.extra.get("converted",0)/100.)*0.1
-	_area(a,c.p,190 if c.stage==3 else 145,mini(360,roundi(c.stored*factor*(1.3 if c.stage==3 else 0.8))),"cube")
+	var radius=190 if c.stage==3 else 145
+	for b in near(c.p,radius,a):
+		if b.alt<=44.: damage(a,b,130+mini(230,c.stored*factor),"cube")
+	blast(c.p,radius,5)
 	_gain(a,8.)
 
 func kit_block(s):
@@ -377,7 +421,7 @@ func kit_block(s):
 
 func _collar_cast(a,i):
 	var x=a.extra
-	if x.weak>elapsed or x.pounce>elapsed: return false
+	if x.weak>elapsed or a.roll>0.: return false
 	if i==0:
 		var prey=target(a)
 		if prey and a.p.distance_to(prey.p)>85 and a.aim.dot(a.p.direction_to(prey.p))>0.65:
@@ -388,25 +432,36 @@ func _collar_cast(a,i):
 		fx(a.p+a.aim*64,54,7)
 	elif i==1:
 		a.cd[1]=5.
-		if a.ult>0:
-			x.pounce=elapsed+0.21
-			x.dir=a.aim
-		else:
-			dash(a,a.aim*116)
-			a.dodge=0.55
-			for b in near(a.p,113,a): b.slow=maxf(b.slow,0.55)
+		a.roll=.42
+		a.cast_aim=a.aim
+		x.roll_pounce=a.ult>0.
+		if not x.roll_pounce: a.dodge=.55
 	else:
 		a.ult=7.
 		a.cd[1]=0.
 		x.won=false
 		x.loose=true
-		if a.shield>0:
-			var ring=obj(a,"ring",a.p,7.,34.)
-			ring.dir=a.aim
-			ring.left=a.shield
-			ring.victims=[]
+		var ring=obj(a,"ring",a.p,7.,34.)
+		ring.dir=a.aim
+		ring.left=a.shield
+		ring.victims=[]
 		a.shield=0.
 	return true
+
+func _finish_roll(a):
+	if a.extra.get("roll_pounce",false):
+		a.aim=a.cast_aim
+		fx(a.p,164,7)
+		for b in _cone(a,168,-.05):
+			b.slow=maxf(b.slow,1.5)
+			b.stun=maxf(b.stun,.27)
+			var k="bleed"+str(b.id)
+			var bleed=a.extra.get(k,[0,0,0])[2]
+			damage(a,b,87+bleed*3,"e")
+			if bleed>0.: blast(b.p,68.,7)
+			a.extra.erase(k)
+	else:
+		for b in near(a.p,113.,a): b.slow=maxf(b.slow,.55)
 
 func _bleeds(a):
 	for b in players:
@@ -439,6 +494,9 @@ func kit_step(a,dt):
 	match a.hero:
 		1:
 			if a.ult>0:
+				if a.cd[0]<=0.:
+					_fire_missile(a)
+					a.cd[0]=.72
 				a.mult*=1.21
 				a.stun=0.
 				a.slow=0.
@@ -462,16 +520,22 @@ func kit_step(a,dt):
 			elif x.voided:
 				x.voided=false
 				var echoes=_owned(a,"echo").size()
-				fx(a.p,326,2)
+				blast(a.p,326,2)
 				for enemy in near(a.p,326,a):
-					damage(a,enemy,64+echoes*10+maxf(0,enemy.maxhp-enemy.hp)*0.075,"q")
+					damage(a,enemy,168+echoes*18+maxf(0,enemy.maxhp-enemy.hp)*0.14,"q")
 			if a.hp<a.maxhp*0.2: a.mult*=1.17
 		3:
-			if a.ult>0: a.cd[1]=maxf(0,a.cd[1]-1.35*dt)
+			if a.ult>0:
+				a.cd[1]=maxf(0,a.cd[1]-1.35*dt)
+				if elapsed>=x.get("fire_tick",0.):
+					x.fire_tick=elapsed+.5
+					for b in near(a.p,85.,a):
+						if b.alt<=44.: damage(a,b,28.,"q")
 		4:
 			if x.pool+1.<elapsed: a.shield=0.
 			if a.ult<=0 and x.has("finish"):
-				_area(a,a.p,305,x.finish*0.11,"q")
+				for b in near(a.p,305.,a): damage(a,b,x.finish*0.11,"q")
+				blast(a.p,180.,4)
 				x.erase("finish")
 				a.hp=maxi(a.hp,roundi(a.maxhp*0.1))
 		5:
@@ -494,20 +558,9 @@ func kit_step(a,dt):
 					damage(a,b,(38 if pulse[1]==6 else 16)*pulse[3],"snake")
 					x.marks[b.id]=elapsed+5.
 					x.evil=mini(999,x.evil+5)
-					fx(a.p.lerp(b.p,pulse[1]/6.)+a.aim.orthogonal()*sin(pulse[1]*2.)*24,25,5,0.14)
+					effects.append([a.p.lerp(b.p,pulse[1]/6.),.38,25,5,.38,"fangs",a.p.direction_to(b.p)])
 					if pulse[1]>=6: x.erase("snake")
 		7:
-			if x.pounce>0 and x.pounce<=elapsed:
-				x.pounce=0.
-				a.aim=x.dir
-				dash(a,a.aim*236)
-				fx(a.p,164,7)
-				for b in _cone(a,168,-0.05):
-					b.slow=maxf(b.slow,1.5)
-					b.stun=maxf(b.stun,0.27)
-					var k="bleed"+str(b.id)
-					damage(a,b,87+x.get(k,[0,0,0])[2]*3,"e")
-					x.erase(k)
 			if a.ult>0:
 				a.mult*=1.33
 			elif x.loose:
@@ -613,7 +666,7 @@ func kit_hit(a,b,n,kind):
 		4:
 			if kind=="a":
 				_gain(a,2.)
-				var ratio=0.14 if a.hp<a.maxhp*0.3 else 0.055
+				var ratio=0.17 if a.hp<a.maxhp*0.3 else 0.075
 				heal(a,n*minf(0.45,ratio*(2 if a.ult>0 else 1)))
 			elif kind=="e": _gain(a,8.)
 		5: _gain(a,1.1 if kind=="snake" else 2.)
@@ -638,7 +691,7 @@ func kit_kill(a,b):
 
 
 func kit_object(o,dt):
-	if o.ttl<=0: return
+	if o.ttl<=0 and o.type!="cube": return
 	var a=players[o.id]
 	match o.type:
 		"egg","tiger","cat":
@@ -646,9 +699,14 @@ func kit_object(o,dt):
 				o.type="light"
 				return
 			if o.type=="egg":
-				o.p=a.p+Vector2.RIGHT.rotated(o.phase+o.age*2.)*49
+				var eggs=_owned(a,"egg")
+				var angle=elapsed*2.+TAU*eggs.find(o)/eggs.size()
+				o.p=a.p+Vector2.RIGHT.rotated(angle)*62.
 			elif o.type=="tiger":
-				o.p=o.p.move_toward(a.p-a.aim*58.,355.*dt)
+				var angle=(o.slot-(o.count-1)*.5)*.65
+				var goal=a.p-a.aim.rotated(angle)*(68.+(o.slot%2)*24.)
+				o.dir=o.p.direction_to(goal) if o.p.distance_to(goal)>8. else a.aim
+				o.p=o.p.move_toward(goal,355.*dt)
 			if o.get("next",0.)>o.age: return
 			o.next=o.age+0.18
 			var b=null
@@ -657,20 +715,17 @@ func kit_object(o,dt):
 				if visible(a,preferred) and clear_line(o.p,preferred.p) and o.p.distance_to(preferred.p)<490: b=preferred
 			if b==null: b=_closest(a,o.p,268 if o.type=="cat" else 406)
 			if b!=null:
-				var shot=shoot(a,o.p.direction_to(b.p),555,o.get("power",36 if o.type=="egg" else 40),506,"pet",28,o.p)
+				o.dir=o.p.direction_to(b.p)
+				var shot=shoot(a,o.dir,555,o.get("power",36 if o.type=="egg" else 40),506,"pet",28,o.p)
 				shot[8].guide=b.id
 				o.next=o.age+(0.99 if o.type=="egg" else 0.63)
 		"raid":
-			var stop=clampi(floori((o.age-0.3)*52),0,76)
-			while o.index<stop:
-				var offset=((o.index*7)%19-9)*5.2
-				o.p=o.start+o.dir*(35+o.index*8)+o.dir.orthogonal()*offset
-				if o.index%5==0: fx(o.p,75,1,0.23)
-				for b in near(o.p,75,a):
-					damage(a,b,roundi(28.-0.24*b.p.distance_to(o.p)),"e")
-					if o.stops[b.id]<4:
-						b.stun=maxf(b.stun,0.05)
-						o.stops[b.id]+=1
+			var wave=clampi(1+floori((o.age-.18)/.17),0,6)
+			while o.index<wave:
+				for lane in [-1,0,1]:
+					var goal=o.p+o.dir*(96.+o.index*92.)+o.dir.orthogonal()*lane*51.
+					var start=o.p+o.dir*22.+o.dir.orthogonal()*lane*24.
+					_rocket(a,start,goal,116.,155.,-1,"raid_rocket")
 				o.index+=1
 		"void":
 			o.p=a.p
@@ -678,42 +733,20 @@ func kit_object(o,dt):
 				o.next=o.age+0.25
 				for b in near(o.p,o.r,a):
 					knock(b,b.p.direction_to(a.p)*14.)
-					heal(a,damage(a,b,7,"q")*0.3)
+					heal(a,damage(a,b,14,"q")*0.3)
 		"fire":
 			if o.next<=o.age:
 				o.next+=0.5
-				_area(a,o.p,o.r,66)
+				for b in near(o.p,o.r,a):
+					if b.alt<=44.: damage(a,b,66,"e")
 		"blood":
 			if o.has("lost"):
 				o.p=a.p
 				if o.age>=o.next:
 					o.next+=1.
-					_area(a,o.p,o.r,o.lost*0.047,"q")
+					for b in near(o.p,o.r,a): damage(a,b,o.lost*.047,"q")
 		"cube":
-			var x=a.extra
-			o.evo+=dt*(2. if a.ult>0 else (1.2 if absf(x.good-x.evil)<=100 else 1.))
-			if o.evo>=5:
-				o.stage=mini(3,o.stage+1)
-				o.evo=0.
-			if o.age>=o.taunt:
-				o.taunt=o.age+1.5
-				for b in near(o.p,168,a):
-					if b.dodge<=0 and b.safe<=0:
-						b.aim=b.p.direction_to(o.p)
-						knock(b,b.aim*30.)
-						b.slow=maxf(b.slow,0.27)
-			if o.age>=o.pulse and o.stage>1:
-				o.pulse+=5.
-				if o.p.distance_to(a.p)<330:
-					var amount=o.stored*0.25*(1.+floorf(x.good/100.)*0.1)
-					var friends=players.filter(func(p):return allied(p.id,a.id) and p.dead==0 and o.p.distance_to(p.p)<330)
-					for mate in friends: heal(mate,amount/maxi(1,friends.size()))
-					x.good=mini(999,x.good+roundi(amount))
-					_gain(a,amount/40.)
-					if o.stage==3:
-						x.power=elapsed+10.
-						x.bonus=minf(0.35,o.stored*0.001)
-			if o.ttl<dt*1.1: _detonate(a,o)
+			if o.age>=o.fuse or o.ttl<=0.: _detonate(a,o)
 		"ring":
 			if o.age<0.45:
 				if not clear_line(o.p,o.p+o.dir*dt*630.): o.dir=Vector2.ZERO
@@ -733,29 +766,13 @@ func _bounce(s,except_id):
 	var a=players[s[2]]
 	var b=_closest(a,s[0],245,except_id)
 	var dir=s[0].direction_to(b.p) if b!=null else -s[1].normalized()
-	var next=shoot(a,dir,682,roundi(s[5]*0.75),245,"a",31,s[0]+dir*34)
+	var next=shoot(a,dir,682,roundi(s[5]*0.75),245,"basketball",31,s[0]+dir*34)
 	next[8].lob=true
 	next[8].bounce=s[8].bounce-1
 	fx(s[0],35,1,0.18)
 
 func kit_projectile(s,dt):
 	var x=s[8]
-	if x.get("air",false) and x.has("alt"):
-		# 导弹：追踪准星锁定目标，丢失目标后转为惯导飞向跟踪点。
-		x.alt=maxf(0.,x.alt-120.*dt)
-		var speed=s[1].length()
-		var want=s[1].normalized()
-		var pt=x.tx
-		if x.guide>=0:
-			var gb=players[x.guide]
-			if gb.dead>0 or not visible(players[s[2]],gb) or s[0].distance_to(gb.p)>1200: x.guide=-1
-			else: pt=gb.p
-		if x.guide<0 and s[0].distance_to(pt)>48:
-			want=s[0].direction_to(pt)
-		var cur=s[1].angle()
-		var diff=wrapf(want.angle()-cur,-PI,PI)
-		s[1]=Vector2.RIGHT.rotated(cur+clampf(diff,-3.6*dt,3.6*dt))*speed
-		return
 	if x.get("guide",-1)>=0:
 		var b=players[x.guide]
 		var dir=s[0].direction_to(b.p)
@@ -768,17 +785,13 @@ func kit_projectile(s,dt):
 		s[4]=0.
 
 func kit_impact(a,b,s):
-	if s[6]=="missile":
-		for c in near(b.p,88,a):
-			if c.id!=b.id: damage(a,c,68,"missile")
-		fx(b.p,96,1,0.35)
 	if s[8].get("bounce",0)>0:
 		_bounce(s,b.id)
 	if a.hero==2 and s[8].has("orb"):
 		if s[8].orb:
 			for c in near(b.p,112,a):
 				if c.id!=b.id: damage(a,c,53,"splash")
-			fx(b.p,112,2)
+			blast(b.p,112,2)
 		else:
 			var c=_closest(a,b.p,180,b.id)
 			if c!=null: damage(a,c,23,"splash")

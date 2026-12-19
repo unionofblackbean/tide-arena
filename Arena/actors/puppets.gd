@@ -9,6 +9,7 @@ var rigs={}
 var outline={}
 var preview=false
 var inspect_pose=false
+var crimson:ShaderMaterial
 
 const PAINT="""shader_type spatial;
 render_mode unshaded,cull_back;
@@ -39,6 +40,19 @@ void fragment(){
     vec3 light=paint*shade+vec3(.09,.078,.065)*smoothstep(.93,.995,sun)*smoothstep(.4,.9,paint.r+paint.g+paint.b);
     ALBEDO=mix(mix(vec3(.056,.082,.173),light,smoothstep(.045,.245,edge)),vec3(1.,.96,.81),flash);
 }"""
+const CRIMSON="""shader_type spatial;
+render_mode unshaded,cull_back;
+varying vec3 p;
+void vertex(){
+	p=VERTEX;
+	VERTEX+=NORMAL*.45;
+}
+void fragment(){
+	float edge=1.-max(0.,dot(normalize(NORMAL),VIEW));
+	float streak=pow(.5+.5*sin(p.y*.43+p.x*.29-p.z*.19-TIME*5.2),5.);
+	ALBEDO=mix(vec3(.61,.028,.12),vec3(1.,.33,.38),streak);
+	ALPHA=.12+.27*streak+.30*pow(edge,2.);
+}"""
 const STROKE="""shader_type spatial;
 render_mode unshaded,cull_front;
 void vertex(){
@@ -56,12 +70,12 @@ const HIDE_FRAGMENT="""void fragment(){
     if (bayer[(px.x%4)+4*(px.y%4)]>=10) {discard;}
 """
 
-func style(source,mode,card,golden=false):
+func style(source,mode,card,golden=false,detail=false):
 	var tint=source.albedo_color if source is BaseMaterial3D else Color.WHITE
 	if golden: tint=Color("ffbe33")
 	# 贴图来源同时进缓存键，避免有贴图与无贴图角色共用同一份材质。
 	var albedo=source.albedo_texture if source is BaseMaterial3D else null
-	var key=tint.to_html()+str(mode)+str(card)+(albedo.resource_path if albedo else "")
+	var key=tint.to_html()+str(mode)+str(card)+str(detail)+(albedo.resource_path if albedo else "")
 	if styles.has(key): return styles[key]
 	var hide=mode==1
 	if not shaders.has(hide):
@@ -79,7 +93,14 @@ func style(source,mode,card,golden=false):
 	m.set_shader_parameter("flash",.78 if mode==2 else 0.)
 	m.set_shader_parameter("use_base_color_texture",albedo!=null)
 	if albedo: m.set_shader_parameter("base_color_texture",albedo)
-	m.next_pass=outline[hide]
+	if not detail: m.next_pass=outline[hide]
+	if mode==3:
+		if crimson==null:
+			crimson=ShaderMaterial.new()
+			crimson.shader=Shader.new()
+			crimson.shader.code=CRIMSON
+			crimson.next_pass=outline[hide]
+		m.next_pass=crimson
 	styles[key]=m
 	return m
 
@@ -115,7 +136,7 @@ const JOINTS={
 	20:[Vector3(10,34,0),Vector3(5,21,0),48.],
 }
 
-func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=false,combo=0):
+func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=false,combo=0,state={}):
 	var idx=used.get(h,0)
 	used[h]=idx+1
 	if not pool.has(h): pool[h]=[]
@@ -123,9 +144,13 @@ func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=fal
 	var item=pool[h][idx]
 	var root=item.root
 	root.visible=true
-	var mode=1 if hidden else (2 if hit>.07 else 0)
+	var mode=1 if hidden else (3 if h==4 and form else (2 if hit>.07 else 0))
 	# 手持物跟着招式窗口出现，动作结束后 phase 停在 1，双手回到空手。
 	var held=H.shown(h,action,phase,sheathed)
+	var style_id=state.get("pose",1 if h in [2,5] else 0)
+	var variant=state.get("seq",0)%2
+	if h==1 and style_id==1 and action==2: held.Weapon=false
+	if h==8 and state.get("charge",0.)>0.: held.Weapon=true
 	var stride=sin(t*15.)*float(walk)
 	var swing=sin(PI*phase)
 	var atk=swing if action==2 else 0.
@@ -139,8 +164,15 @@ func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=fal
 	var joints=JOINTS.get(h,[Vector3(17,25,0),Vector3(9,12,0),45.])
 	var yaw=atan2(aim.x,aim.y)
 	root.transform=Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*factor),Vector3(p.x,0 if inspect_pose else 5.2+lift,p.y))
-	var upper=around(Vector3(0,14,0),Vector3(.12*atk-.08*wind,.37*atk if melee else -.11*atk,.07*stride))
-	upper.origin+=Vector3(0,rise,4*atk)
+	var roll=state.get("roll",0.)
+	if roll>0.:
+		var turn=1.-roll/.42
+		root.transform=root.transform*around(Vector3(0,30,0),Vector3(turn*TAU,0,0))
+		root.position.y+=sin(turn*PI)*12.
+	var drive=sin(PI*smoothstep(.12,.96,phase)) if action==2 else 0.
+	var draw=smoothstep(0.,.22,phase)*(1.-smoothstep(.24,.42,phase)) if action==2 else 0.
+	var upper=around(Vector3(0,17,0),Vector3(.08*drive-.07*draw,.21*drive if melee else 0.,.05*stride))
+	upper.origin+=Vector3(0,rise,3*drive)
 	var pitch=0. if inspect_pose else (-.095 if preview else -.52)
 	if card: pitch=0. if inspect_pose else (-.21 if preview else -.64)
 	var head=upper*around(Vector3(0,joints[2],0),Vector3(pitch+.035*sin(t*4.)-.05*ult,-.18*atk,.16*skill))
@@ -150,10 +182,10 @@ func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=fal
 		var obj=pair[0]
 		if mode!=item.mode or item.golden!=golden:
 			for j in obj.mesh.get_surface_count():
-				obj.set_surface_override_material(j,style(obj.mesh.surface_get_material(j),mode,card,golden and k.begins_with("Weapon")))
+				obj.set_surface_override_material(j,style(obj.mesh.surface_get_material(j),mode,card,golden and k.begins_with("Weapon"),k=="Face"))
 		obj.visible=(k!="Extra" or form) and (k!="Collar" or not form) and held.get(k,true)
 		var part=upper
-		if k=="Head": part=head
+		if k in ["Head","Face"]: part=head
 		elif k=="BackFork":
 			obj.visible=not held.WeaponL
 		elif k=="Cube":
@@ -170,14 +202,26 @@ func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=fal
 			var s=-1 if k=="ArmL" or k=="WeaponL" else 1
 			var reach=(.81 if melee else .34)*atk if s>0 else .23*atk
 			var a=.31*stride*s-.91*skill-1.18*ult-reach+.32*wind
+			var yaw_arm=-.55*atk if melee and s>0 else 0.
+			var spread=s*(.31*ult+.13*skill)
+			if action==2 and phase<1.:
+				var angles=attack_arm(h,s,drive,draw,style_id,combo,variant)
+				if angles!=Vector3.ZERO:
+					a=angles.x
+					yaw_arm=angles.y
+					spread=angles.z
+			if roll>0.:
+				a=-.96
+				yaw_arm=-s*.25
+				spread=s*.19
 			var shoulder=joints[0]*Vector3(s,1,1)
 			if h==17 and s>0: a+=(.47 if combo!=2 else -.48)*atk
 			if h==18 and s>0: a+=.34*atk+.86*ult
 			if h==19: a+=.38*atk+.85*ult
-			part=upper*around(shoulder,Vector3(a,-.55*atk if melee and s>0 else .0,s*(.31*ult+.13*skill)))
+			part=upper*around(shoulder,Vector3(a,yaw_arm,spread))
 			if k=="Weapon" and h in [8,13] and action==2:
 				# Grip fixed to the palm. Turn the bore toward local +Z on the shot.
-				var turn=smoothstep(.04,.34,phase)*(1.-smoothstep(.63,.97,phase))
+				var turn=smoothstep(.04,.23,phase)*(1.-smoothstep(.66,.97,phase))
 				var grip=Vector3(25,14,18) if h==8 else Vector3(26,14,16)
 				var bore=part.basis.slerp(Basis(Vector3.UP,-PI*.5),turn)
 				var palm=part*grip
@@ -193,11 +237,14 @@ func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=fal
 				part=part*around(Vector3(14,24,4),Vector3(tilt,turn,0))
 			elif h==17 and k=="WeaponL":
 				part=part*around(Vector3(-14,24,4),Vector3(1.55,sin(t*30)*1.42,0))
+			elif h==9 and k=="Weapon" and atk>0.:
+				var wrist=lerpf(-.55,.83,smoothstep(.19,.54,phase))*atk
+				part=part*around(Vector3(26.3,15.75,18),Vector3(wrist,-.42*drive,.41*draw))
 			elif h==19 and k=="Weapon":
 				part=part*around(Vector3(12,16,3),Vector3(lerpf(-1.15,1.45,phase) if action==2 else 2.2*ult,0,0))
 			elif h==19 and k=="WeaponL":
 				part=part*around(Vector3(-12,16,3),Vector3(1.1*ult,0,0))
-			elif k=="Weapon" and melee and not card:
+			elif k=="Weapon" and h in [4,5,12,14,16] and not card:
 				part=part*around(Vector3(22,15,13),Vector3(.97*atk-.67*wind,0,.34*atk))
 		obj.transform=part*pair[1]
 		# 统一修正头大身扁：头部按比例缩小，躯干加宽，四肢拉长，保持原分件与肩轴。
@@ -211,3 +258,44 @@ func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=fal
 			obj.transform.basis=obj.transform.basis.scaled_local(fit)
 	item.mode=mode
 	item.golden=golden
+
+# X raises the arm into the strike, Y cuts across the body, Z opens or closes the stance.
+func attack_arm(h,side,drive,draw,style_id,combo,variant):
+	var right=side>0
+	match h:
+		0:
+			return Vector3(-1.52*drive+.48*draw,-.20*drive,-.35*drive) if right else Vector3(-.55*draw,.31*draw,.21*drive)
+		1:
+			if style_id==1:
+				return Vector3(-1.03*drive-.72*draw,-1.38*drive+.46*draw,.69*drive) if right else Vector3(-.8*draw,.17*drive,.24*drive)
+			return Vector3(-1.91*drive+.63*draw,-.25*drive,-.07*drive) if right else Vector3(-.86*drive,-.16*drive,.14*drive)
+		2:
+			if style_id==1:
+				var lead=(variant==0)==right
+				return Vector3(-1.62*drive+.45*draw,-side*(.91*drive-.55*draw),side*.37*drive) if lead else Vector3(-.57*draw,side*.42*drive,side*.54*draw)
+			return Vector3(-1.21*drive,-side*.36*drive,side*(.53*draw+.31*drive))
+		3,6,11,15:
+			var lift=1.22 if h==3 else (1.60 if h==6 else 1.78)
+			return Vector3(-lift*drive+.64*draw,-.24*drive,.26*draw) if right else Vector3(-.58*draw,.31*drive,-.18*drive)
+		4,12,16:
+			var reverse=combo%2==1
+			var cut=1. if reverse else -1.
+			if combo==2: return Vector3(-1.55*drive,-side*.11*drive,side*.16*drive)
+			return Vector3(-1.13*drive-.35*draw,cut*(1.17*drive-.85*draw),.58*drive*cut) if right else Vector3(-.86*draw,.51*drive,-.28*draw)
+		5:
+			return Vector3(-1.38*drive-1.45*draw,-.52*drive,.61*draw) if right and style_id==1 else Vector3(-1.14*drive,-side*.63*drive,side*.31*drive)
+		7:
+			return Vector3(-1.32*drive+.37*draw,-side*.86*drive,side*.52*draw)
+		8:
+			return Vector3(-1.08*drive,-side*.18*drive,-side*.14*drive)
+		9:
+			return Vector3(-1.84*draw-1.43*drive,-side*(.48*drive-.40*draw),side*.39*draw)
+		10:
+			return Vector3(-1.42*drive-.35*draw,-side*(.79*drive-.48*draw),side*.34*draw)
+		13:
+			return Vector3(-1.12*drive,-side*.26*drive,side*.09*drive)
+		14:
+			return Vector3(-.86*drive-1.19*draw,-1.09*drive+.65*draw,.49*draw) if right else Vector3(-.97*draw,.31*drive,-.28*draw)
+		18,20:
+			return Vector3(-1.45*drive-.53*draw,-side*.28*drive,side*.4*draw) if right else Vector3(-.66*drive,-side*.43*draw,side*.26*drive)
+	return Vector3.ZERO

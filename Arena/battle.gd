@@ -1,8 +1,8 @@
 extends "res://duo.gd"
 
-const TIMERS=["safe","reveal","hit","slow","stun","blind","ult","weaken","dodge","mist","bug","lag","buff","paving","drag","locked","rooted"]
+const TIMERS=["safe","reveal","hit","slow","stun","blind","ult","weaken","dodge","mist","bug","lag","buff","paving","drag","locked","rooted","freeze"]
 const PUBLIC=["id","hero","k","d","a","damage","bot"]
-const FULL=["p","aim","hp","maxhp","dead","shield","safe","hit","reveal","ult","buff","moving","action","time","seq","hitseq","ghost","stun","form","locked","lock_id","rooted","alt"]
+const FULL=["p","aim","hp","maxhp","dead","shield","safe","hit","reveal","ult","buff","moving","action","time","seq","hitseq","ghost","stun","form","locked","lock_id","rooted","alt","pose","roll","cast_aim","freeze","charge","charge_len","stealth"]
 const TRI=19
 const PIDE=20
 const TRI_CORE_R=84.0
@@ -27,6 +27,7 @@ func init_hero(a):
 		kit_init(a)
 	else:
 		a.extra={"combo":0,"last":-10.0,"tick":0.0,"power":false,"stock":0.0,"counter":0,"echo":0,"bonus":0,"marks":[0,0,0,0,0,0],"debt":[0,0,0,0,0,0],"phase":0,"until":0.0,"back":0.0,"swap":false,"guard":0.0,"protection":0.0}
+		if a.hero==8: a.extra.power=0
 		if a.hero in [8,REMI]: a.charges=3
 		if a.hero==13: a.charges=20
 		if a.hero==TRI: _tri_init(a)
@@ -52,7 +53,7 @@ func snapshot(i):
 	var scenery=[]
 	for o in objects:
 		if o.type in ["void","burn","blood"] and roster[o.id].dead<0: continue
-		scenery.append([o.id,o.type,o.p,o.r,o.get("stage",1),o.get("hp",0),snappedf(o.age,.05) if o.type in ["drop","plan","site","slam"] else 0.])
+		scenery.append([o.id,o.type,o.p,o.r,o.get("stage",1),o.get("hp",0),snappedf(o.age,.025),o.get("dir",Vector2.DOWN)])
 	return [left,roster,shots,effects,scenery]
 
 func damage(a,b,n,kind="a"):
@@ -90,8 +91,8 @@ func damage(a,b,n,kind="a"):
 	var before=n
 	if kind!="reflect":
 		if b.hero<8: n=kit_defend(a,b,n,kind)
-		elif (b.hero in [9,10] and b.ult>0) or (b.hero==12 and b.extra.guard>elapsed):
-			var val=550 if b.hero==10 else n
+		elif (b.hero==9 and b.ult>0) or (b.hero==12 and b.extra.guard>elapsed):
+			var val=n
 			if b.hero!=12: b.ult=0
 			fx(b.p,115,b.hero)
 			damage(b,a,val,"reflect")
@@ -123,7 +124,7 @@ func damage(a,b,n,kind="a"):
 		if a.hero<8: kit_hit(a,b,dealt,kind)
 		elif a.hero==8 and kind=="a": a.cd[2]=maxf(0,a.cd[2]-2)
 		elif a.hero==13 and kind=="a" and a.ult<=0: _gain(a,3.5)
-		elif a.hero==14 and kind=="e": _gain(a,50)
+		elif a.hero==14 and kind=="ice": _gain(a,50)
 		elif a.hero==15 and kind=="a": dream_gain(a,10)
 		elif a.hero==REMI and kind in ["print","stamp"]:
 			_gain(a,dealt*.063)
@@ -163,6 +164,9 @@ func eliminate(a,b):
 		if at-float(record[id])<=ASSIST_WINDOW: players[int(id)].a+=1
 	contrib[b.id].clear()
 	b.dead=3.0
+	b.stealth=false
+	b.windup=0.
+	b.charge=0.
 	b.ghost=0
 	b.d+=1
 	if not allied(a.id,b.id):
@@ -245,6 +249,7 @@ func tick(dt,inputs):
 			else: a.extra["_para_n"]=0
 		a.hold=bool(cmd[2]&1)
 		a.moving=cmd[0].length_squared()>0.01 and a.stun<=0
+		a.move_dir=cmd[0].normalized() if a.moving and a.rooted<=0. else Vector2.ZERO
 		# 科奇曼 Q：真实高度状态，登机离地上升，结束或被击落下降落地；其余角色高度回到地面。
 		if a.hero==1:
 			var goal=130.0 if a.ult>0 else 0.0
@@ -255,11 +260,26 @@ func tick(dt,inputs):
 		elif a.hero in [KANA,REMI]: duo_step(a,dt)
 		elif a.hero>=TRI: late_step(a,dt)
 		else: step_special(a,dt)
-		if a.stun>0 or a.dead>0: continue
+		if a.roll>0.:
+			var speed=(236. if a.extra.get("roll_pounce",false) else 116.)/.42
+			move_player(a,a.cast_aim*minf(dt,a.roll)*speed)
+			a.roll=maxf(0.,a.roll-dt)
+			if a.roll<=0.: _finish_roll(a)
+			continue
+		if a.stun>0 or a.dead>0:
+			a.windup=0.
+			a.charge=0.
+			continue
+		if a.windup>0.:
+			a.windup-=dt
+			if a.windup<=0.:
+				a.aim=a.cast_aim
+				_resolve_attack(a)
+			continue
 		if a.lag>0 and int(a.lag*5)%5==0: continue
 		if a.rooted>0: a.moving=false
 		if a.drag>0 and a.slow<=0: a.mult*=.8
-		if a.moving:
+		if a.moving and a.charge<=0.:
 			move_player(a,cmd[0].limit_length()*a.speed*a.mult*dt*(0.65 if a.slow>0 else 1.0))
 			a.walk+=dt*16
 		a.distance=cmd[1].length()*495 if cmd[1]!=Vector2.ZERO and not a.bot else -1.
@@ -272,6 +292,7 @@ func tick(dt,inputs):
 		for i in [2,1,0]:
 			var ready_i=a.cd[i]<=0.0 or (a.hero==PIDE and i==0 and int(a.extra.get("enh",0))>0)
 			if cmd[2] & (1<<i) and ready_i:
+				if i==0 and _start_attack(a): break
 				if cast(a,i): break
 	for j in range(objects.size()-1,-1,-1):
 		var o=objects[j]
@@ -285,24 +306,76 @@ func tick(dt,inputs):
 	for j in range(shots.size()-1,-1,-1):
 		if advance(shots[j],dt): shots.remove_at(j)
 
+# Hold the facing and wind-up until the contact frame of these strikes.
+func _start_attack(a):
+	var time=0.
+	var close=false
+	match a.hero:
+		0,7,17: time=.09
+		1:
+			if a.ult>0.: return false
+			var prey=_closest(a,a.p,116.)
+			if prey!=null and prey.alt<=44.:
+				close=true
+				if _cone(a,120.,-.25).is_empty(): a.aim=a.p.direction_to(prey.p)
+			time=.10 if close else .13
+		2,5:
+			close=not _cone(a,166. if a.hero==2 else 140.).is_empty()
+			time=.10 if close else .055
+		3,6,15,18,20: time=.08
+		4,12,14,16: time=.09
+		9,10: time=.16
+		11: time=.12
+		19: time=.21
+	if time<=0.: return false
+	a.windup=time
+	a.cast_aim=a.aim
+	a.pose=int(close)
+	a.action=2
+	a.time=0.
+	a.seq+=1
+	return true
+
+func _resolve_attack(a):
+	if not (kit_cast(a,0) if a.hero<8 else special(a,0)): return
+	_after_attack(a)
+	a.cd[0]=maxf(.05,a.cd[0]-a.time)
+
+func _after_attack(a):
+	if a.hero in [0,4,7,9,12,14,16,KANA] or (a.hero in [1,2,5] and a.pose==1): blade_buildings(a)
+	a.safe=0.
+	a.reveal=1.1
+
 func cast(a,i):
+	if a.charge>0. and i!=2: return false
+	if i==0:
+		a.pose=0
+		a.cast_aim=a.aim
+		if a.hero in [1,2,5] and not (a.hero==1 and a.ult>0):
+			var reach={1:120.,2:166.,5:140.}[a.hero]
+			if not _cone(a,reach,-.15).is_empty(): a.pose=1
+
 	var ok=kit_cast(a,i) if a.hero<8 else special(a,i)
 	if not ok: return false
 	if i>0 and int(a.extra.get("_oc",0))>0 and float(a.extra.get("_oc_t",0.))>elapsed:
 		# 超频：每层提供一次免费释放技能机会。
 		a.extra["_oc"]=int(a.extra._oc)-1
 		a.cd[i]=0.0
-	if i==0 and a.hero in [0,1,2,4,5,7,9,12,14,16,KANA]: blade_buildings(a)
-	a.safe=0
-	a.reveal=0.0 if a.hero==10 and i==2 else 1.1
+	if i==0:
+		_after_attack(a)
+	else:
+		a.safe=0.
+		a.reveal=0. if a.stealth else 1.1
 	a.action=i+2
 	a.time=0
 	a.seq+=1
-	if i>0: fx(a.p,70+i*14,a.hero)
+	if i>0 and a.hero not in [1,3,4,8,10,11,12,14]: fx(a.p,70+i*14,a.hero)
 	return true
 
 func advance(s,dt):
 	var a=players[s[2]]
+	if s[6] in ["missile","raid_rocket"]: return _rocket_step(a,s,dt)
+	if s[6]=="chicken": return _chicken_step(a,s,dt)
 	var aerial=bool(s[8].get("air",false))
 	if a.hero<8: kit_projectile(s,dt)
 	if s[6]=="print" and s[8].focus>=0:
@@ -331,21 +404,23 @@ func advance(s,dt):
 			a.extra.debt[b.id]+=int(s[5])
 			fx(b.p,52,12)
 		else:
+			var pool=b.hp+b.shield
 			damage(a,b,b.maxhp*0.05 if a.hero==15 else s[5],"a" if a.hero==15 else s[6])
 			if a.hero<8: kit_impact(a,b,s)
+			elif s[6]=="lantern" and b.dead<=0 and b.hp+b.shield<pool:
+				b.stun=maxf(1.25,b.stun)
+				b.freeze=1.25
+				fx(b.p,78,14,.27)
 			elif s[6]=="print": print_hit(a,b,s)
 			elif a.hero==11:
 				a.extra.marks[b.id]+=1
 				if a.extra.marks[b.id]>=5:
 					damage(a,b,96,"compile")
-					fx(b.p,95,11)
+					blast(b.p,95,11)
 					a.extra.marks[b.id]=0
 				burn(a,b,2,12)
 			elif a.hero==14:
 				b.slow=1.4
-				if s[6]=="q":
-					b.stun=1.25
-					fx(b.p,96,14)
 		if not s[8].get("pierce",false): return true
 	return false
 
@@ -376,7 +451,17 @@ func step_object(o,dt):
 		if o.age>=o.next:
 			o.next+=1.25
 			_area(a,o.p,105,46,"clone")
-	elif o.type=="rain" and o.ttl<=0: _area(a,o.p,88,70,"q")
+	elif o.type=="rain":
+		if a.ult<=0.:
+			o.ttl=0.
+			return
+		if o.age>=o.next:
+			o.next+=o.interval
+			var bounds=Rect2(o.p-Vector2.ONE*o.r,Vector2.ONE*o.r*2)
+			for b in near(o.p,o.r*1.42,a):
+				if b.alt<=44. and bounds.has_point(b.p):
+					b.lag=maxf(b.lag,.48)
+					damage(a,b,70,"q")
 
 func step_special(a,dt):
 	var x=a.extra
@@ -391,26 +476,27 @@ func step_special(a,dt):
 					a.charges+=1
 					x.stock=0
 				if a.charges==0: a.cd[1]=4-x.stock
-			if x.until>0 and elapsed>=x.until:
-				x.until=0
-				beam(a,false)
-			a.info="超载 ×%d"%a.charges+("  强化" if x.power else "")
+			if a.charge>0. and a.stun<=0.:
+				a.charge=maxf(0.,a.charge-dt)
+				if a.charge<=0.:
+					beam(a,x.power>0)
+					x.power=maxi(0,x.power-1)
+					a.time=.23
+			a.info="强化射击 ×%d"%int(x.power) if x.power>0 else "超载储备 ×%d"%a.charges
 		10:
-			if a.ult<=0: _gain(a,dt*2.6)
+			if a.ult<=0:
+				_gain(a,dt*2.6)
+				a.stealth=false
 			a.info="成长 %d 阶"%int(elapsed/30)
 		11:
-			if a.ult>0 and elapsed>=x.tick:
-				x.tick=elapsed+(0.55 if x.bonus>0 else 1.0)
-				for b in near(a.p,2300,a):
-					obj(a,"rain",b.p,0.43,88)
-					b.lag=0.6
 			a.info="祖传代码 %d / 5"%x.counter
 		12:
 			if a.buff>0:
 				a.mult=1.25
 				if elapsed>=x.tick:
 					x.tick=elapsed+0.8
-					_area(a,a.p,150,44 if a.ult>0 else 26,"dragon")
+					for b in near(a.p,150.,a):
+						if b.alt<=44.: damage(a,b,56 if a.ult>0 else 32,"dragon")
 			else:
 				a.shield=0
 				for i in 6:
@@ -450,23 +536,54 @@ func step_special(a,dt):
 			else: x.swap=false
 			a.info="换位 %d / 2"%x.phase
 
+func _laser(a,end,powered):
+	var muzzle=a.p+a.cast_aim*34.
+	effects.append([muzzle,.23,0,a.hero,.23,end,1 if powered else 0])
+
 func beam(a,powered):
-	var r=54 if powered else 29
-	var count=0
+	var power=372 if powered else 265
+	var dir=a.cast_aim
+	var box=_owned(a,"ice_box")
+	if not box.is_empty():
+		var field=box.front()
+		var bounds=Rect2(field.p-Vector2.ONE*field.r,Vector2.ONE*field.r*2)
+		var count=0
+		for b in near(field.p,field.r*1.42,a):
+			if b.alt>44. or not bounds.has_point(b.p): continue
+			damage(a,b,power)
+			_laser(a,b.p,powered)
+			count+=1
+		if count==0: _laser(a,field.p,powered)
+		return
 	var end=a.p
 	for i in 255:
-		var p=end+a.aim*9
+		var p=end+dir*9
 		if not Rect2(Vector2.ZERO,SIZE).has_point(p) or not clear_line(end,p): break
 		end=p
-	for b in near(a.p,2100,a):
+	var nearest=null
+	var distance=a.p.distance_to(end)
+	for b in near(a.p,distance+25.,a):
 		var delta=b.p-a.p
-		if not clear_line(a.p,b.p) or delta.dot(a.aim)<0: continue
-		if absf(delta.cross(a.aim))<r+(125 if a.ult>0 else 0):
-			damage(a,b,372 if powered else 265)
-			effects.append([a.p,0.18,0,a.hero,0.18,b.p])
-			count+=1
-			if a.ult<=0: break
-	if count==0: effects.append([a.p,0.14,0,a.hero,0.14,end])
+		var forward=delta.dot(dir)
+		if b.alt<=44. and forward>=0. and forward<distance and absf(delta.cross(dir))<(54. if powered else 29.) and clear_line(a.p,b.p):
+			distance=forward
+			nearest=b
+	if nearest!=null:
+		damage(a,nearest,power)
+		end=nearest.p
+	_laser(a,end,powered)
+
+func _chicken_step(a,s,dt):
+	var x=s[8]
+	x.age+=dt
+	var progress=clampf(x.age/.42,0.,1.)
+	s[0]=x.start.lerp(x.tx,progress)
+	x.alt=sin(progress*PI)*95.
+	if progress<1.: return false
+	for b in near(s[0],235.,a):
+		if b.alt<=44.: damage(a,b,s[5],"e")
+	blast(s[0],235.,10)
+	return true
 
 func special(a,i):
 	if a.hero==KANA: return sword(a,i)
@@ -477,20 +594,24 @@ func special(a,i):
 	match a.hero:
 		8:
 			if i==0:
-				if x.power: beam(a,true)
-				else: x.until=elapsed+0.45
-				x.power=false
-				a.cd[0]=1.12
+				a.charge_len=.23 if x.power>0 else .45
+				a.charge=a.charge_len
+				a.cd[0]=.83 if x.power>0 else 1.12
 			elif i==1:
-				if a.charges<=0 or x.power: return false
+				if a.charges<=0 or x.power>0 or a.charge>0.: return false
 				a.charges-=1
-				x.power=true
-				a.buff=2
+				x.power=3
+				a.buff=3.5
 				a.cd[1]=0.25
 			else:
-				a.ult=8
-				a.shield=430
-				a.cd[2]=40
+				a.ult=8.
+				a.shield=430.
+				a.cd[2]=40.
+				var center=_spawn_point(a,clampf(a.distance,170.,400.) if a.distance>0. else 240.)
+				var locked=_assist_target(a,a.aim,535.,.5)
+				if locked!=null: center=locked.p
+				for o in _owned(a,"ice_box"): o.ttl=0.
+				obj(a,"ice_box",center,8.,156.)
 		9:
 			if i==0:
 				for b in _cone(a,162,-0.05): damage(a,b,166)
@@ -504,14 +625,28 @@ func special(a,i):
 		10:
 			if i==0:
 				dash(a,a.aim*120)
+				for b in _cone(a,130.,-.15):
+					if a.stealth:
+						damage(a,b,550.,"ambush")
+						a.stealth=false
+						a.ult=0.
+						fx(b.p,94,10,.35)
+						break
+					damage(a,b,115.)
 				a.cd[0]=0.82
 			elif i==1:
-				_area(a,a.p,235,roundi(220*pow(1.15,int(elapsed/30))))
+				var start=a.p+a.aim*29.
+				var p=_spawn_point(a,clampf(a.distance,110.,410.) if a.distance>0. else 260.)
+				var s=shoot(a,a.aim,620.,roundi(220*pow(1.15,int(elapsed/30))),440.,"chicken",24.,start)
+				s[8]={"start":start,"tx":p,"age":0.,"alt":0.}
+				a.stealth=false
+				a.ult=0.
 				a.cd[1]=1.12
 			else:
 				if a.energy<100: return false
 				a.energy=0
-				a.ult=9
+				a.ult=9.
+				a.stealth=true
 		11:
 			if i==0:
 				for j in 3: shoot(a,a.aim.rotated((j-1)*0.14),675,100 if not x.bonus else 130,520,"bean")
@@ -523,8 +658,14 @@ func special(a,i):
 					b.extra.rollback=elapsed+2.4
 				a.cd[1]=13
 			else:
-				a.ult=6
-				a.cd[2]=28
+				a.ult=6.
+				a.cd[2]=28.
+				for b in near(a.p,2300.,a):
+					if b.alt>44.: continue
+					var field=obj(a,"rain",b.p,6.,92.)
+					field.next=.35
+					field.interval=.55 if x.bonus>0 else 1.0
+					b.bug=maxf(b.bug,2.4)
 			if x.bonus: x.bonus-=1
 			x.counter+=1
 			if x.counter>=5:
@@ -535,6 +676,7 @@ func special(a,i):
 			if i==0:
 				if elapsed-x.last>0.58: x.combo=0
 				var j=x.combo%(5 if a.ult>0 else 4)
+				a.form=j
 				x.combo=(j+1)%(5 if a.ult>0 else 4)
 				x.last=elapsed
 				if j==0: dash(a,a.aim*33)
@@ -561,14 +703,16 @@ func special(a,i):
 					a.energy-=10
 					a.buff=8
 					a.shield=190
-					_area(a,a.p,150,95)
+					for b in near(a.p,150.,a):
+						if b.alt<=44.: damage(a,b,95,"dragon")
 			else:
-				if a.energy<15 or a.buff<=0 or a.ult>0: return false
+				if a.energy<15 or a.ult>0: return false
 				a.energy-=15
 				a.ult=8
 				a.buff=8
 				a.shield+=125
-				_area(a,a.p,150,175,"q")
+				for b in near(a.p,150.,a):
+					if b.alt<=44.: damage(a,b,175,"q")
 		13:
 			if i==0:
 				if a.charges<=0: return false
@@ -593,12 +737,13 @@ func special(a,i):
 				for b in _cone(a,166,-0.1): damage(a,b,103)
 				a.cd[0]=0.39
 			elif i==1:
-				shoot(a,_assist(a,a.aim,10.,780.),765,206,556,"e",58)
+				if a.move_dir!=Vector2.ZERO: _place(a,a.p+a.move_dir*175.)
+				shoot(a,_assist(a,a.aim,10.,780.),765,206,556,"ice",58,a.p+a.aim*36.)
 				a.cd[1]=2.8
 			else:
 				if a.energy<100: return false
 				a.energy=0
-				shoot(a,_assist(a,a.aim,10.,820.),850,535,575,"q",82)
+				shoot(a,_assist(a,a.aim,10.,820.),850,535,575,"lantern",82,a.p+a.aim*34.)
 		15:
 			if i==0:
 				if a.ghost>0: dream_gain(a,23)
@@ -756,7 +901,7 @@ func _tri_land(a):
 	var mult=1.+0.1*int(x.combo)
 	var dmg=roundi(250*mult)
 	var center=a.p
-	fx(center,TRI_SLAM_R,TRI,0.45)
+	blast(center,TRI_SLAM_R,TRI)
 	# 先检查瞄准落点附近的核心目标：只有核心区出现有效命中，才展开周围 AOE。
 	var core=near(center,TRI_CORE_R,a)
 	core.sort_custom(func(u,v): return center.distance_squared_to(u.p)<center.distance_squared_to(v.p))

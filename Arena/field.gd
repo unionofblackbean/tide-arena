@@ -1,4 +1,4 @@
-extends "res://volume.gd"
+extends "res://combat_fx.gd"
 
 const B=preload("res://battle.gd")
 const R=preload("res://roster.gd")
@@ -140,10 +140,10 @@ func aircraft(p,aim,t,alt_,live):
 		part("s",Vector3(0,4,-42-6*sin(t*30)),Vector3(9,8,20),"ff7a2f")
 	local_frame=Transform3D.IDENTITY
 
-func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,sheathed=false,alt_=0.0):
+func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,sheathed=false,alt_=0.0,state={}):
 	puppets.preview=preview_only
 	if not (h==1 and alt_>=40.0 and not preview_only):
-		puppets.pose(self,h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor,sheathed,combo)
+		puppets.pose(self,h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor,sheathed,combo,state)
 	if form and h==2:
 		ring(p,34,"e292ff",96)
 	if h==1 and (form or alt_>0.5):
@@ -152,15 +152,13 @@ func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,s
 		fade=1.
 
 const GLYPH={"0":["111","101","101","101","111"],"1":["010","110","010","010","111"]}
-func _glyph(bit:int,center:Vector3,col:String):
+func _glyph(bit:int,center:Vector3,tangent:Vector3,col:String):
 	var rows=GLYPH["1" if bit else "0"]
 	for r in 5:
 		for c in 3:
 			if rows[r][c]=="1":
-				var pos=center+Vector3((c-1)*4.8,0,(r-2)*5.2)
-				# 深色描边底板垫在笔画后，草地或亮色地形上也能读出空心 0 与 1。
-				push("b",pos+Vector3(0,-1.0,0),Vector3(4.7,2.1,4.7),"07130f",Vector3.ZERO,.78)
-				push("b",pos,Vector3(3.8,2.9,4.2),col,Vector3.ZERO,.98)
+				var pos=center+tangent*(c-1)*3.6+Vector3.UP*(2-r)*3.8
+				push("x",pos,Vector3(3.2,3.4,3.2),col,Vector3.ZERO,.92)
 
 # 石页 Q 双石位置：两块石头相隔 180°、半径 58，随时间持续绕石页旋转并随他移动。
 func rock_positions(p,t):
@@ -189,6 +187,7 @@ func sync(view):
 		var p=view.hero_pos(b)
 		if b.get("dummy",false):
 			target_post(b,p,t)
+			if b.freeze>0.: ice_prison(p,t)
 			continue
 		var c=team_color(b.id,me)
 		var hiding=game.hidden(b)
@@ -197,13 +196,11 @@ func sync(view):
 		if b.hero==1 and alt>44.: disk(p,33,"160e2e",2.3,.52)
 		disk(p,36,c,3,.44)
 		ring(p,37,c,4)
-		if b.hero==13 and b.ult>0: area(p,215,"ff46c9",t)
+		if b.hero==13 and b.ult>0: sound_wall(p,215.,t)
 		if b.hero==12 and b.buff>0:
-			area(p,150,"38ffe4",t)
+			ring(p,150.,"80e8b2",4.,.32)
 			for k in (2 if b.ult>0 else 1):
-				for j in 8:
-					var q=p+Vector2.RIGHT.rotated(t*4+k*PI-j*.14)*91
-					push("s",at(q,32+14*sin(t*5-j*.32)),Vector3.ONE*(22-2*j),"66edff" if k else "53e780")
+				dragon_model(p,t*4.+k*PI,t,k)
 		if b.hero==9 and b.ult>0:
 			# 双石护体：两块石头一前一后绕石页持续环绕，位置每帧跟随本人；Q 挡伤结束（ult 归零）时一起收掉。
 			var orbit=t*3.2
@@ -217,32 +214,22 @@ func sync(view):
 				push("s",at(q,by+18),Vector3(11,9,9),"c9cee4",Vector3(0,t*2+j,0))
 				push("s",at(q,by-5),Vector3(6,7,17),"5b6187",Vector3(0,ang*2+j,0),.9)
 				ring(q,19,"ffd35e",3,.32)
-		var phase=minf(1,b.time/[1.0,1.0,.32,.52,.75][b.action])
+		var attack_span=.46 if b.hero in [9,10,19] else .32
+		var phase=minf(1,b.time/[1.0,1.0,attack_span,.52,.75][b.action])
+		if b.charge>0. and b.action==2:
+			phase=.27+.32*(1.-b.charge/b.charge_len)
+			frost_charge(p,b.cast_aim,(phase-.27)/.32)
+		if b.freeze>0.: ice_prison(p,t)
+		if b.hero==3 and b.ult>0.:
+			for j in 4:
+				flames(p+Vector2.RIGHT.rotated(j*TAU/4.+t*.5)*29.,8.,37.,t+j)
+		var actor_aim=b.cast_aim if b.roll>0. or (b.action==2 and phase<1. and b.hero!=13) else b.aim
 		# 17 号格挡姿态不再覆盖动作：buff 期间重新普攻时按最近一次实际释放的招式显示。
-		hero(b.hero,p,b.aim,b.moving,t,b.action,phase,b.ult>0 or (b.hero==13 and b.buff>0),hiding or b.ghost>0,b.hit,1.0,b.form,b.hero==12 and b.buff>0,alt)
+		hero(b.hero,p,actor_aim,b.moving,t,b.action,phase,b.ult>0 or (b.hero==13 and b.buff>0),hiding or b.ghost>0 or b.stealth,b.hit,1.0,b.form,b.hero==12 and b.ult>0,alt,b)
 		if b.hero==13 and b.action==2 and phase<.9:
 			var mz=p+b.aim*52
 			push("s",at(mz,46),Vector3.ONE*(13+5*sin(t*66)),"ffe66b",Vector3(0,0,t*30),.85)
 			push("s",at(mz+b.aim*8,46),Vector3.ONE*(7+3*sin(t*50)),"ff9f3a",Vector3(0,0,-t*20),.7)
-		if b.hero==11 and b.ult>0:
-			# 大招全程：多列「01010101」像素数字从高空持续降落到地面并扩散落地环，不依赖命中。
-			var rain_spots=[Vector2(-255,-150),Vector2(125,-175),Vector2(-230,125),Vector2(175,130)]
-			for si in rain_spots.size():
-				var g2=p+rain_spots[si]
-				var fall=fmod(t*(.52+.04*si)+si*.27,1.0)
-				var yy=lerpf(238.,14.,fall)
-				ring(g2,27,"6dff9c",3,.3+.18*sin(t*8+si))
-				if fall>.82:
-					var kk=(fall-.82)/.18
-					ring(g2,24.+kk*58.,"c6ffd6",4,.42*(1.-kk))
-					push("r",at(g2,2.0),Vector3(26.+kk*70.,14,26.+kk*70.),"7dff9c",Vector3.ZERO,.5*(1.-kk))
-				for ci in 8:
-					var bit=(ci+si)%2
-					var cx=g2.x+(ci-3.5)*24.5
-					var col="d8ffe4" if bit else "55ff9a"
-					_glyph(bit,Vector3(cx,yy,g2.y),col)
-				# 落地面留一圈数字残影，表明落点位置
-				push("s",at(g2+Vector2(0,2),1.2),Vector3(9,2,9),"8dffae",Vector3.ZERO,.45)
 		if b.hero==20:
 			# 客户端快照没有 extra，只从 ball_n 读取绘制数量；本地则按 extra.balls 剩余时间过滤。
 			var ball_n=0
@@ -269,11 +256,9 @@ func sync(view):
 				for j in 21:
 					var q=p+b.aim.rotated(-PI/2+j*PI/20)*115
 					push("s",at(q,25+sin(t*18+j*.2)*9),Vector3.ONE*12,"ffcf60" if j%2 else WHITE)
-		if b.safe>0 or b.shield>0: push("s",at(p,37),Vector3.ONE*96,"93e5ff",Vector3.ZERO,.17)
-		if b.action==2 and phase<.8 and b.hero in [0,4,5,7,9,12,14,16,17,19]:
-			for j in 7:
-				var d=b.aim.rotated(-1.2+phase*3.1-j*.105)
-				push("s",at(p+d*77,31),Vector3.ONE*(13-j),R.TINT[b.hero])
+		if b.safe>0 or (b.shield>0 and b.hero!=4): push("s",at(p,37),Vector3.ONE*96,"93e5ff",Vector3.ZERO,.17)
+		if b.action==2 and phase>.28 and phase<.83:
+			attack_trace(b,p,actor_aim,phase)
 	lawn.set_shader_parameter("actors",actors)
 	for s in game.shots:
 		var h=game.players[s[2]].hero
@@ -282,22 +267,36 @@ func sync(view):
 		var c=R.TINT[h]
 		var y=41+5*s[3]
 		var size=9+s[3]*3
-		if s[6]=="missile":
-			# AGM-114K：细长弹体、橄榄灰涂装、黄棕识别带、X 形前翼与尾翼、尾焰。
-			var yy=y+float(s[8].get("alt",0.0))
-			disk(p,12,"0b0a18",2.,.35)
-			local_frame=pivot(at(p,yy),Vector3(0,atan2(dir.x,dir.y),0))
-			push("d",Vector3.ZERO,Vector3(5,5,34),"6e735f",Vector3(PI/2,0,0))
-			push("s",Vector3(0,0,17),Vector3(6,6,10),"2a2f2a")
-			push("d",Vector3(0,0,-8),Vector3(6.4,6.4,5),"d8a23c",Vector3(PI/2,0,0))
-			push("d",Vector3(0,0,4),Vector3(7,7,4),"8c7a3a",Vector3(PI/2,0,0))
-			for j in 2:
-				push("b",Vector3(0,0,13),Vector3(20,1.6,5),"20242a",Vector3(0,j*PI/4,0))
-				push("b",Vector3(0,0,-14),Vector3(16,1.6,4),"20242a",Vector3(0,j*PI/4,0))
-			var fl=10.+6.*sin(t*40)
-			push("s",Vector3(0,0,-21-fl*.5),Vector3(7,7,fl),"ffd35e")
-			push("s",Vector3(0,0,-21-fl*1.2),Vector3(4,4,fl*1.2),"ff7b2e")
-			push("s",Vector3(0,0,-21-fl*2.),Vector3(2,2,fl*1.5),"fff3b0",Vector3.ZERO,.5)
+		if s[6] in ["missile","raid_rocket"]:
+			rocket(p,dir,float(s[8].get("alt",0.))+8.,t)
+			continue
+		var kind=s[6]
+		if kind in ["basketball","yarn","flame","chicken","ice","lantern"] or (h==2 and kind in ["a","echo"]):
+			y+=float(s[8].get("alt",0.))
+			disk(p,11,DARK,2,.36)
+			local_frame=pivot(at(p,y),Vector3(0,atan2(dir.x,dir.y),0))
+			match kind:
+				"basketball","yarn": ball_model(t,kind=="basketball")
+				"flame":
+					push("s",Vector3(0,0,4),Vector3(16,15,24),"ffe391")
+					for i in 4:
+						var f=sin(t*34.+i*2.1)
+						push("c",Vector3(f*6,f*5,-9-i*7.),Vector3(14-i*2.,24.,14-i*2.),"f95030" if i>1 else "ff903f",Vector3(-PI/2.,.16*f,.35*f),.83-i*.12)
+				"chicken":
+					local_frame=local_frame*pivot(Vector3.ZERO,Vector3(t*11.,0,.4*sin(t*10.)))
+					chicken_model()
+				"ice":
+					push("i",Vector3.ZERO,Vector3(19,42,20),"84dfff",Vector3(PI/2,0,t*11.),.91)
+					push("i",Vector3(0,1,0),Vector3(8,26,9),"effcff",Vector3(PI/2,0,t*11.))
+					for i in 4:
+						push("i",Vector3(sin(t*15.+i)*8.,cos(t*13.+i)*6.,-18.-i*8.),Vector3(5,7,5),"bcf7ff",Vector3(t,i,0),.67-i*.11)
+				"lantern":
+					local_frame=local_frame*pivot(Vector3.ZERO,Vector3(t*6.,t*3.,.17))
+					lantern_model()
+				_:
+					for i in 4:
+						var angle=t*13.+i*TAU/4.
+						push("i",Vector3(cos(angle)*(6.+i),sin(angle)*(6.+i),-i*7.),Vector3(7,25.-i*3.,7),"a49dff" if i%2 else "d9b7ff",Vector3(PI*.5,0,angle),.98-i*.13)
 			local_frame=Transform3D.IDENTITY
 			continue
 		disk(p,10,DARK,2,.4)
@@ -312,7 +311,6 @@ func sync(view):
 			push("d",Vector3(0,8,0),Vector3(2.4,2.4,17)*bsize,"e2a95f",Vector3(t*5+.4,0,t*3))
 		else:
 			push("b" if h in [14,18] else "s",Vector3.ZERO,Vector3.ONE*size*2,c,Vector3(t*8,0,t*7))
-			if h==1: push("r",Vector3.ZERO,Vector3(size*2.2,20,size*2.2),DARK,Vector3(t*6,0,.4))
 		push("s",Vector3(0,4,3),Vector3.ONE*size,WHITE)
 		for j in 3: push("s",Vector3(0,0,-11-j*7),Vector3(11-j*3,10-j*3,18),c,Vector3.ZERO,.75-j*.18)
 		local_frame=Transform3D.IDENTITY
@@ -328,32 +326,115 @@ func sync(view):
 		match o.type:
 			"shadow","echo": hero(h,p,Vector2.RIGHT,true,t,0,1,false,true,0,.79)
 			"cube":
-				push("b",at(p,26),Vector3.ONE*49,[WHITE,GOLD,"64ffe5"][o.stage-1],Vector3(0,t*.5,0))
-				ring(p,32,c)
-			"cat","tiger","egg":
-				var f=1.25 if o.type=="tiger" else .82
-				push("s",at(p,y),Vector3(34,39,32)*f,c)
-				for k in [-1,1]:
-					push("s",at(p+Vector2(k*6,11)*f,y+9*f),Vector3(5,7,6)*f,DARK)
-					if h==6: push("c",at(p+Vector2(k*11,0)*f,y+17*f),Vector3(13,19,14)*f,c)
+				var age=o.get("age",o.get("fraction",0.))
+				push("x",at(p,25),Vector3.ONE*50,"fff8ee")
+				var f=clampf(age/1.25,0.,1.)
+				ring(p,44.,"fff4cd",4,.44+.25*sin(t*(10.+f*26.)))
+				push("x",at(p,52),Vector3(41.*(1.-f),3.,7.),"ffb36e")
+			"cat","tiger":
+				cat_model(p,o.get("dir",Vector2.DOWN),t+o.id*.4,o.type=="tiger")
+			"egg":
+				var owner=game.players[o.id]
+				if game.visible(a,owner): p+=view.hero_pos(owner)-owner.p
+				disk(p,16,"6e4524",3.5,.53)
+				push("s",at(p,38.+sin(t*6.)*3.),Vector3(28,35,28),"fff4b9")
+				push("s",at(p+Vector2(1,3),34.+sin(t*6.)*3.),Vector3(14,13,12),"ffad48")
+				ring(p,19.,"ffe580",33.,.52)
 			"light","burn": push("s",at(p,y),Vector3.ONE*12,c)
-			"ring": ring(p,32,c,9)
-			_:
-				area(p,o.r,c,t)
-				if o.type=="void": push("s",at(p,34),Vector3.ONE*70,DARK)
-				if o.type=="rain": push("b",at(p,145-fmod(t*300,142)),Vector3.ONE*25,c,Vector3(t,0,t))
+			"ring":
+				var age=o.get("age",o.get("fraction",0.))
+				var flight=clampf(age/.45,0.,1.)
+				var ht=24.+sin(flight*PI)*53.
+				var tilt=Vector3(.65*flight+(1.-flight)*sin(t*28.),t*7. if flight<1. else .7,0)
+				push("r",at(p,ht),Vector3(69,12,69),"6e9ade",tilt)
+				push("r",at(p,ht+4),Vector3(66,8,66),"d3edff",tilt,.88)
+				disk(p,24,"263257",3,.38)
+			"raid":
+				var dir=o.get("dir",Vector2.DOWN)
+				for side in [-1,1]:
+					var edge=p+dir.orthogonal()*o.r*side
+					stroke3(at(edge,5),at(edge+dir*610.,5),4.,"ffbd79",.78)
+			"fire": fire_field(p,o.r,t)
+			"blood":
+				if o.r<250.: hexagram(p,o.r,t)
+			"ice_box":
+				square_frame(p,o.r,2.*o.r,"9beaff",.21)
+				for side in [-1,1]:
+					for i in 4:
+						var d=Vector2.RIGHT.rotated(i*PI/2.)
+						var q=p+d*o.r+d.orthogonal()*o.r*.68*side
+						push("i",at(q,21),Vector3(19,48,18),"b3f9ff",Vector3(0,t*.8,0),.65)
+			"rain":
+				square_frame(p,o.r,132.,"69f4b6",.16)
+				var age=o.get("age",o.get("fraction",0.))
+				for side in 4:
+					var d=Vector2.RIGHT.rotated(side*PI/2.)
+					var tangent=d.orthogonal()
+					for col in 6:
+						for row in 4:
+							var q=p+d*(o.r+2.)+tangent*((col-2.5)*27.)
+							var height=12.+fposmod(28.*row-42.*age+4.*col,112.)
+							_glyph((col+row+side)%2,at(q,height),at(tangent),"b7ffd4" if row%2 else "40eeaa")
+			"void":
+				area(p,o.r,"a37eff",t)
+				push("s",at(p,28),Vector3(82,53,82),"211845")
+				for i in 3:
+					push("r",at(p,26.+i*4.),Vector3.ONE*(98.+i*42.),"9e72ff",Vector3(.12+i*.12,t*4.,.31),.61-i*.13)
+			_: area(p,o.r,c,t)
 	for f in game.effects:
 		var c=R.TINT[f[3]]
-		if f.size()>5:
-			var mid=(f[0]+f[5])*.5
-			var d=f[0].direction_to(f[5])
-			push("b",at(mid,32),Vector3(11,11,maxf(2,f[0].distance_to(f[5]))),c,Vector3(0,atan2(d.x,d.y),0))
+		var progress=1.-f[1]/f[4]
+		if f.size()>5 and f[5] is String:
+			if f[5]=="smoke":
+				smoke(f[0],f[2],progress,t,c)
+			elif f[5]=="fangs":
+				var lift=sin(PI*progress)
+				var p=f[0]
+				var dir=f[6]
+				local_frame=pivot(at(p),Vector3(0,atan2(dir.x,dir.y),0))
+				for side in [-1,1]:
+					push("x",Vector3(side*9,5.,0),Vector3(8,9,30),"40303c")
+					push("c",Vector3(side*9,13.+20.*lift,0),Vector3(15,42.*lift+2.,21),"edf0dd",Vector3(side*.19,0,side*.24))
+					push("c",Vector3(side*14,8.+13.*lift,-10),Vector3(11,29.*lift+2.,16),"a7b2ac",Vector3(-.31,0,side*.41))
+				local_frame=Transform3D.IDENTITY
+		elif f.size()>5:
+			if f[3]==8:
+				var width=(25. if f.size()>6 and f[6] else 15.)*(1.-progress*.8)
+				stroke3(at(f[0],42.),at(f[5],42.),width*1.9,"64d7ef",.32*(1.-progress))
+				stroke3(at(f[0],42.),at(f[5],42.),width,"bdfcff",.8*(1.-progress))
+				stroke3(at(f[0],42.),at(f[5],42.),width*.22,"efffff",.92*(1.-progress))
+			else:
+				stroke3(at(f[0],32.),at(f[5],32.),11.,c)
 		else:
-			var r=maxf(5,f[2]*(1-f[1]/f[4]))
-			ring(f[0],r,c,6,clampf(f[1]/f[4],.07,.96))
+			var r=maxf(5.,f[2]*progress)
+			ring(f[0],r,c,6,clampf(1.-progress,.07,.96))
 			for j in 6:
-				push("c",at(f[0]+Vector2.RIGHT.rotated(j*TAU/6)*r,11+20*sin(PI*f[1]/f[4])),Vector3(9,19,9),c,Vector3(.4,j,0))
+				push("c",at(f[0]+Vector2.RIGHT.rotated(j*TAU/6.)*r,11+20*sin(PI*progress)),Vector3(9,19,9),c,Vector3(.4,j,0))
 	flush()
+
+func attack_trace(b,p,aim,phase):
+	var fade=(1.-smoothstep(.55,.83,phase))*.83
+	var col=R.TINT[b.hero]
+	if b.hero==2 and b.pose==0: return
+	if b.hero==1 and b.pose==0: return
+	if b.hero==9:
+		for i in 8:
+			var d=aim.rotated((i-4)*.18)
+			var q=aim.rotated((i-3)*.18)
+			var radius=61.+(phase-.28)*54.
+			stroke3(at(p+d*radius,33.-phase*14.),at(p+q*radius,32.-phase*14.),4.+4.*fade,"ffdda6",fade)
+	elif b.hero in [0,1,7,10]:
+		var q=p+aim*61.
+		var w=1.+14.*fade
+		for i in [-1,0,1]:
+			var flank=aim.orthogonal()*i*14.
+			stroke3(at(q+flank-aim*23.,29.+i*4.),at(q+flank+aim*(24.-abs(i)*7.),20.+i*4.),w*(1.-abs(i)*.23),"ffdeaa",fade)
+	elif b.hero in [2,4,5,12,14,16,17,19] and (b.hero!=5 or b.pose==1):
+		for i in 8:
+			var a=aim.rotated(-1.03+(phase-.28)*2.95-i*.122)
+			var d=aim.rotated(-1.03+(phase-.28)*2.95-(i+1)*.122)
+			var y=32.+sin(i*.38)*12.
+			stroke3(at(p+a*78.,y),at(p+d*78.,y-2.),maxf(2.,9.-i*.83),col,fade*(1.-i*.077))
 
 # 训练场木桩与移动靶：不渲染角色模型，改用带靶心的木质立柱。
 func target_post(b,p,t):
