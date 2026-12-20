@@ -48,10 +48,11 @@ func _initialize():
 	var hp0=b.hp
 	ok(g.cast(a,0),"画饼可释放")
 	ok(g.shots.size()==1 and g.shots[0][6]=="pancake" and g.shots[0][1].normalized().dot(a.aim)>.99,"画饼生成 pancake 子弹并沿瞄准方向飞行")
+	ok(absf(float(g.shots[0][7])-155.0)<0.01,"画饼投射物半径扩大五倍 (r=%.0f)"%float(g.shots[0][7]))
 	var saw_hit_fx=false
 	for j in 30:
 		g.tick(1.0/60.0,[[Vector2.ZERO,Vector2.ZERO,0],[Vector2.ZERO,Vector2.ZERO,0],[Vector2.ZERO,Vector2.ZERO,0],[Vector2.ZERO,Vector2.ZERO,0],[Vector2.ZERO,Vector2.ZERO,0],[Vector2.ZERO,Vector2.ZERO,0]])
-		if g.effects.any(func(f):return f.size()>3 and f[3]==21 and f[2]==44): saw_hit_fx=true
+		if g.effects.any(func(f):return f.size()>3 and f[3]==21 and f[2]==86): saw_hit_fx=true
 	ok(b.hp<hp0,"画饼命中目标造成伤害 hp=%d→%d"%[hp0,b.hp])
 	ok(saw_hit_fx,"画饼命中产生 21 号命中特效")
 
@@ -158,6 +159,27 @@ func _initialize():
 	ok(saw_launch and saw_flat,"多组随机种子覆盖大运的击飞与压扁两种结果")
 	ok(saw_alt,"击飞分支产生明显离地高度 alt>44")
 	ok(saw_fly_eff and saw_flat_eff,"击飞与压扁效果均写入 effects 供画面绘制")
+
+	# Q 大运跟随移动输入转向：先向下、再向左，车头与位移方向同步改变。
+	g=make(); a=g.players[0]; b=g.players[1]
+	for p in g.players: p.p=Vector2(1400,1400)
+	a.p=Vector2(800,760); a.aim=Vector2.RIGHT
+	ok(g.cast(a,2),"大运转向用例可释放")
+	var steer_cmd=[]
+	for i in 6: steer_cmd.append([Vector2.ZERO,Vector2.ZERO,0])
+	steer_cmd[0]=[Vector2.DOWN,Vector2.DOWN,0]
+	for j in 24: g.tick(1.0/60.0,steer_cmd)
+	var truck_dir=Vector2.ZERO
+	for o in g.objects:
+		if o.type=="truck" and o.id==0: truck_dir=o.get("dir",Vector2.ZERO)
+	ok(a.extra.get("_truck_dir",Vector2.ZERO).dot(Vector2.DOWN)>.99 and truck_dir.dot(Vector2.DOWN)>.99 and a.p.y>900.0,"大运跟随向下移动输入转向 (dir=%s)"%str(a.extra.get("_truck_dir")))
+	steer_cmd[0]=[Vector2.LEFT,Vector2.LEFT,0]
+	var steer_x0=a.p.x
+	for j in 18: g.tick(1.0/60.0,steer_cmd)
+	truck_dir=Vector2.ZERO
+	for o in g.objects:
+		if o.type=="truck" and o.id==0: truck_dir=o.get("dir",Vector2.ZERO)
+	ok(a.extra.get("_truck_dir",Vector2.ZERO).dot(Vector2.LEFT)>.99 and truck_dir.dot(Vector2.LEFT)>.99 and a.p.x<steer_x0-80.0,"大运跟随向左移动输入继续转向 (x %.0f→%.0f)"%[steer_x0,a.p.x])
 
 	# 联机绘制字段：主脚本子弹种类表包含 pancake
 	var main_script=load("res://main.gd")

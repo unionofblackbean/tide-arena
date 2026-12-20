@@ -336,17 +336,18 @@ func sync(view):
 			continue
 		var kind=s[6]
 		if kind=="pancake":
-			disk(s[0],16,"160e2e",2.4,.36)
-			local_frame=pivot(at(s[0],38.+5.*sin(t*14.)),Vector3(0,atan2(dir.x,dir.y),0))
+			var pk=B.DIRTY_PANCAKE_SCALE
+			disk(s[0],16.0*pk,"160e2e",2.4,.30)
+			local_frame=pivot(at(s[0],52.+6.*sin(t*14.)),Vector3(0,atan2(dir.x,dir.y),0))
 			local_frame=local_frame*pivot(Vector3.ZERO,Vector3(.25*sin(t*9.),t*12.,.25*cos(t*11.)))
-			push("s",Vector3.ZERO,Vector3(31,7,25),"ff6f2b")
-			push("s",Vector3(0,2.4,0),Vector3(25,4.5,19.5),"ff9d46")
+			push("s",Vector3.ZERO,Vector3(31,7,25)*pk,"ff6f2b")
+			push("s",Vector3(0,2.4,0)*pk,Vector3(25,4.5,19.5)*pk,"ff9d46")
 			for i in 9:
 				var sa=t*2.+i*2.3
 				var sr=2.2+float(i%3)*2.4
-				push("s",Vector3(cos(sa)*sr*2.2,5.4,sin(sa)*sr*1.5),Vector3(3.6,1.6,4.2),"ffe14a",Vector3(0,sa,0))
+				push("s",Vector3(cos(sa)*sr*2.2,5.4,sin(sa)*sr*1.5)*pk,Vector3(3.6,1.6,4.2)*pk,"ffe14a",Vector3(0,sa,0))
 			for j in 3:
-				push("s",Vector3(sin(t*17+j)*7,-3,-20-j*8),Vector3(5-j,4,7),"ffd76a",Vector3(0,t*4+j,0),.55-j*.12)
+				push("s",Vector3(sin(t*17+j)*7,-3,-20-j*8)*pk,Vector3(5-j,4,7)*pk,"ffd76a",Vector3(0,t*4+j,0),.55-j*.12)
 			local_frame=Transform3D.IDENTITY
 			continue
 		if kind in ["basketball","yarn","flame","chicken","ice","lantern"] or (h==2 and kind in ["a","echo"]):

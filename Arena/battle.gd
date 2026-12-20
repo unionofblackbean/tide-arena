@@ -8,6 +8,8 @@ const PIDE=20
 const DIRTY=21
 const DIRTY_PUPPET_TIME=10.0
 const DIRTY_TRUCK_TIME=1.15
+const DIRTY_PANCAKE_SCALE=5.0
+const DIRTY_PANCAKE_R=31.0*DIRTY_PANCAKE_SCALE
 const TRI_CORE_R=84.0
 const TRI_SLAM_R=150.0
 var rng=RandomNumberGenerator.new()
@@ -304,7 +306,7 @@ func tick(dt,inputs):
 			a.alt=move_toward(a.alt,0.0,320.0*dt)
 		if a.hero<8: kit_step(a,dt)
 		elif a.hero in [KANA,REMI]: duo_step(a,dt)
-		elif a.hero>=TRI: late_step(a,dt)
+		elif a.hero>=TRI: late_step(a,dt,cmd)
 		else: step_special(a,dt)
 		if a.hero==DIRTY and a.ult>0.0:
 			a.windup=0.0
@@ -472,7 +474,7 @@ func advance(s,dt):
 			elif a.hero==14:
 				b.slow=1.4
 			elif s[6]=="pancake":
-				fx(b.p,44,DIRTY,0.16)
+				fx(b.p,86,DIRTY,0.22)
 		if not s[8].get("pierce",false): return true
 	return false
 
@@ -1166,10 +1168,10 @@ func _pide_step(a,dt):
 	x.balls=live
 	a.info="导电强化 ×%d"%int(x.enh_n) if int(x.enh)>0 else "充能 %d / 30"%int(x.charges)
 
-func late_step(a,dt):
+func late_step(a,dt,cmd=null):
 	if a.hero==TRI: _tri_step(a,dt)
 	elif a.hero==PIDE: _pide_step(a,dt)
-	elif a.hero==DIRTY: _dirty_step(a,dt)
+	elif a.hero==DIRTY: _dirty_step(a,dt,cmd)
 
 # ── 21 号 黑心腐竹脏小豆：画饼普攻、15 秒傀儡鞭（10 秒自动傀儡）与大运冲撞 ──
 func _dirty_init(a):
@@ -1230,7 +1232,7 @@ func _dirty_truck_bump(a,b,dir):
 func dirty_cast(a,i):
 	var x=a.extra
 	if i==0:
-		var s=shoot(a,a.aim,760.0,102.0,560.0,"pancake",31.0,a.p+a.aim*40.0)
+		var s=shoot(a,a.aim,760.0,102.0,560.0,"pancake",DIRTY_PANCAKE_R,a.p+a.aim*(DIRTY_PANCAKE_R+24.0))
 		s[8]["spin"]=0.0
 		a.cd[0]=0.62
 		fx(a.p+a.aim*48.0,38,DIRTY,0.18)
@@ -1267,14 +1269,21 @@ func dirty_cast(a,i):
 		fx(a.p,100,DIRTY,0.35)
 		return true
 
-func _dirty_step(a,dt):
+func _dirty_step(a,dt,cmd=null):
 	a.info="大运冲撞" if a.ult>0.0 else "画饼 / 傀儡鞭"
 	if a.ult>0.0 and a.dead<=0.0:
 		a.stun=0.0
 		a.slow=0.0
 		a.moving=false
 		var x=a.extra
+		var steer=cmd[0] if cmd!=null and cmd.size()>0 else Vector2.ZERO
 		var dir=x.get("_truck_dir",a.aim)
+		# 大运行驶中跟随玩家的移动输入改变车头与冲撞方向；松开方向键则保持当前方向。
+		if steer.length_squared()>0.01:
+			dir=steer.normalized()
+			x["_truck_dir"]=dir
+			a.aim=dir
+			a.cast_aim=dir
 		if dir==Vector2.ZERO: dir=a.aim if a.aim!=Vector2.ZERO else Vector2.RIGHT
 		dir=dir.normalized()
 		var before=a.p
