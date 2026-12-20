@@ -56,6 +56,7 @@ function Invoke-TideGodot([string]$label,[string[]]$arguments,[string]$expect=''
 Invoke-TideGodot import @('--import')
 Invoke-TideGodot checks @('--script','checks.gd','--quit-after','20000') 'PASS '
 Invoke-TideGodot duo @('--script','../QA/duo_checks.gd','--quit-after','30000') 'PASS 12 waves'
+Invoke-TideGodot v019 @('--script','../QA/v019_checks.gd','--quit-after','30000') 'v019 CHECKS 33 FAILS 0'
 Invoke-TideGodot windows @('--export-release','Windows',"$dir/TideArena.exe")
 Invoke-TideGodot android @('--export-debug','Android',"$dir/TideArena.apk")
 $assets=@('TideArena.exe','TideArena.apk','TideArena-Models.zip')
@@ -76,13 +77,13 @@ if ((git rev-parse HEAD) -ne $sha){throw 'HEAD changed during build'}
 if ($Version -notin $tags){git tag $Version $sha}
 git push --atomic -u origin main "refs/tags/$Version"
 $notes=@"
-21 名可选角色，支持局域网 3v3 与机器人补位。奶龙与 17–20 号按选人卡重建，可在图鉴查看原画与 3D 模型对照。
+22 名可选角色，支持局域网 3v3 与机器人补位。新增 21 号「黑心腐竹脏小豆」：平 A 画饼、E 傀儡鞭（15 秒冷却，命中目标成为 10 秒傀儡）、Q 大运冲撞（概率击飞或压扁）。奶龙与 17–21 号按选人卡重建，可在图鉴查看原画与 3D 模型对照。
 
 $(git log -1 --format=%s)
 
 - Windows x64 下载 TideArena.exe。
 - Android ARM64 下载 TideArena.apk，使用调试签名，尚未经过真机验证。
-- TideArena-Models.zip 含 21 份角色 GLB、对照图和离线图鉴，解压后打开 gallery.html。
+- TideArena-Models.zip 含 22 份角色 GLB、对照图和离线图鉴，解压后打开 gallery.html。
 - 联机玩家请使用同一版本。SHA256SUMS.txt 提供文件校验值。
 "@
 if (!$existing){gh release create $Version --repo $repo --verify-tag --draft --title "潮汐乱斗 $Version" --notes $notes}

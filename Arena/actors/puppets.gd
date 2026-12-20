@@ -134,9 +134,10 @@ const JOINTS={
 	18:[Vector3(12,30,0),Vector3(8,13,0),44.],
 	19:[Vector3(8,32,0),Vector3(6,15,0),48.],
 	20:[Vector3(10,34,0),Vector3(5,21,0),48.],
+	21:[Vector3(1.1,42.6,0),Vector3(1.8,20,0),45.],
 }
 
-func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=false,combo=0,state={}):
+func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=false,combo=0,state={},alt_=0.0):
 	var idx=used.get(h,0)
 	used[h]=idx+1
 	if not pool.has(h): pool[h]=[]
@@ -152,6 +153,7 @@ func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=fal
 	if h==1 and style_id==1 and action==2: held.Weapon=false
 	if h==8 and state.get("charge",0.)>0.: held.Weapon=true
 	var stride=sin(t*15.)*float(walk)
+	if h==21 and form: stride=sin(t*22.)*0.85
 	var swing=sin(PI*phase)
 	var atk=swing if action==2 else 0.
 	var skill=swing if action==3 else 0.
@@ -159,11 +161,19 @@ func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=fal
 	var wind=sin(PI*minf(phase/.31,1.)) if action>=2 else 0.
 	var rise=0. if inspect_pose else absf(stride)*3.+sin(t*4.)*1.1
 	var lift=11*ult+7*skill+(3. if h in [2,15] else 0.)
+	if h==21 and form: lift=21.5+sin(t*24.)*1.2
 	var melee=h in [0,4,5,7,9,12,14,16,17,19]
 	var card=JOINTS.has(h)
 	var joints=JOINTS.get(h,[Vector3(17,25,0),Vector3(9,12,0),45.])
 	var yaw=atan2(aim.x,aim.y)
-	root.transform=Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*factor),Vector3(p.x,0 if inspect_pose else 5.2+lift,p.y))
+	root.transform=Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*factor),Vector3(p.x,0 if inspect_pose else 5.2+lift+alt_,p.y))
+	var flat_t=float(state.get("flat",0.0))
+	if flat_t>0.0:
+		# 大运压扁：角色横向摊开、纵向压低，三秒内保持可辨认的压扁轮廓。
+		root.transform.basis=root.transform.basis.scaled_local(Vector3(1.34,0.34,1.34))
+	if alt_>2.0 and h!=1 and h!=19 and not inspect_pose:
+		# 被大运击飞：离地后翻滚，地面阴影仍留在 field.sync 的落点。
+		root.transform=root.transform*around(Vector3(0,30,0),Vector3(t*8.5,0,t*4.2))
 	var roll=state.get("roll",0.)
 	if roll>0.:
 		var turn=1.-roll/.42
@@ -218,6 +228,9 @@ func pose(parent,h,p,aim,walk,t,action,phase,form,hidden,hit,factor,sheathed=fal
 			if h==17 and s>0: a+=(.47 if combo!=2 else -.48)*atk
 			if h==18 and s>0: a+=.34*atk+.86*ult
 			if h==19: a+=.38*atk+.85*ult
+			if h==21:
+				if s<0: a-=.55*skill; spread-=.42*skill
+				elif action==4: a-=.20
 			part=upper*around(shoulder,Vector3(a,yaw_arm,spread))
 			if k=="Weapon" and h in [8,13] and action==2:
 				# Grip fixed to the palm. Turn the bore toward local +Z on the shot.
@@ -298,4 +311,7 @@ func attack_arm(h,side,drive,draw,style_id,combo,variant):
 			return Vector3(-.86*drive-1.19*draw,-1.09*drive+.65*draw,.49*draw) if right else Vector3(-.97*draw,.31*drive,-.28*draw)
 		18,20:
 			return Vector3(-1.45*drive-.53*draw,-side*.28*drive,side*.4*draw) if right else Vector3(-.66*drive,-side*.43*draw,side*.26*drive)
+		21:
+			# 画饼：右手把大饼举到身前再向前甩出，左手自然后摆。
+			return Vector3(-1.58*drive+.42*draw,-side*.34*drive,-.22*draw) if right else Vector3(-.42*draw,.28*drive,.18*draw)
 	return Vector3.ZERO

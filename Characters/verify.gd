@@ -26,9 +26,9 @@ func run():
 	room.add_child(field)
 	field.cam.size=214.
 	field.cam.position=Vector3(0,46,0)+field.cam.basis.z*400
-	var sheet=Image.create(7*200,21*138,false,Image.FORMAT_RGBA8)
+	var sheet=Image.create(7*200,22*138,false,Image.FORMAT_RGBA8)
 	sheet.fill(Color("354e73"))
-	for i in 21:
+	for i in 22:
 		var normal
 		var idle
 		for j in 7:
@@ -51,7 +51,7 @@ func run():
 			if j==2 and i in [8,13]:
 				var bore=parts.Weapon[0].global_basis.x.normalized()
 				verify(bore.dot(Vector3.BACK)>.99,[i,"forward barrel",bore])
-			if i in [0,18,20]:
+			if i in [0,18,20,21]:
 				verify(parts.has("Face") and parts.Face[0].mesh.get_faces().size()>100,[i,"modeled face"])
 			if j==0 and i in [17,19]:
 				var head=parts.Head[0].mesh

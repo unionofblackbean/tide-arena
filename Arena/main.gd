@@ -671,7 +671,7 @@ func ability(move:Vector2,aim:Vector2,mask:int):
 
 # Eight bytes per visible shot: position, direction, owner/class, drawing kind and height.
 # Only the host simulates collision, hit and lifetime; clients only restore display shape.
-const SHOT_KINDS=["a","missile","bean","code","basketball","raid_rocket","flame","yarn","chicken","ice","lantern"]
+const SHOT_KINDS=["a","missile","bean","code","basketball","raid_rocket","flame","yarn","chicken","ice","lantern","pancake"]
 func packet_for(i):
 	var data=game.snapshot(i)
 	# Compact visible combatants into a fixed field order.
@@ -705,4 +705,4 @@ func unpack_shots(buf:PackedByteArray):
 	return shots
 
 
-const NET_FIELDS=Battle.PUBLIC+Battle.FULL+["cd","energy","charges","info","blind","mist","bug","lag","slow","weaken","ball_n"]
+const NET_FIELDS=Battle.PUBLIC+Battle.FULL+["cd","energy","charges","info","blind","mist","bug","lag","slow","weaken","ball_n","puppet","puppet_by","flat"]

@@ -11,7 +11,7 @@ def rect(m):
  l,t,r,b=m.getbbox()
  return [l,t,r-l,b-t]
 rows={}
-for i in range(21):
+for i in range(22):
  a=mask(root/f'ref/{i:02}.png'); b=mask(folder/f'{i:02}_front.png')
  t,bot=a.getbbox()[1::2]
  height=bot-t

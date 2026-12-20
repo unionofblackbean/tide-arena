@@ -12,7 +12,7 @@ article{min-width:0}section{justify-content:space-between;margin-bottom:16px}nav
 footer,p{color:#b3cae2;font-size:13px}footer{padding-top:15px;border-top:1px solid #293d59}#note{min-height:40px}a.download{background:#64e6bf;color:#0b2135;font-weight:bold}#procedural{background:#182844;padding:8px 14px;border-radius:9px;color:#9bb8d8}
 @media(max-width:780px){main{display:block;margin:12px 0}aside{flex-direction:row;margin-bottom:16px}aside button{flex-shrink:0}h2{font-size:20px}nav button{padding:5px 8px;font-size:13px}aside img{width:40px}figcaption{font-size:12px;top:5px;left:8px}header a{font-size:12px;padding:6px}#pair{gap:4px}.strip{gap:3px}}
 </style>
-<header><h1>潮汐乱斗　<b>角色图鉴</b></h1><nav><a href="review/cards.png">五人对照</a><a href="review/roster.png">全员合影</a><a href="review/states.png">动作一览</a><a href="review/battle_07.png">实战</a><a href="review/battle_19.png">实战·新角色</a></nav></header>
+<header><h1>潮汐乱斗　<b>角色图鉴</b></h1><nav><a href="review/cards.png">六人对照</a><a href="review/roster.png">全员合影</a><a href="review/states.png">动作一览</a><a href="review/battle_07.png">实战</a><a href="review/battle_19.png">实战·新角色</a><a href="review/battle_21.png">实战·脏小豆</a></nav></header>
 <main><aside id="people" aria-label="选择角色"></aside><article>
 <section><div><small id="number"></small><h2 id="name"></h2></div><div class="meta" id="meta"></div></section>
 <nav id="angles" aria-label="切换视角"></nav>
@@ -23,7 +23,7 @@ footer,p{color:#b3cae2;font-size:13px}footer{padding-top:15px;border-top:1px sol
 </article></main>
 <footer><span>← → 切换角色　·　1 至 7 切换视角</span><span>Godot 实机渲染　·　待机视角采用空手姿势</span></footer>
 <script>
-const data=/*DATA*/[["奶龙", "反击斗士", 96.6, 10156], ["科奇曼", "空中火力", 74.26, 22284.0], ["零帧", "虚空刺客", 72.99, 16544.0], ["小火芯", "火场炮手", 74.48, 15440.0], ["绯契", "血刃斗士", 69.62, 13430.0], ["暗帝", "阵地规划师", 75.99, 13956.0], ["老吴", "猫群指挥", 70.06, 11730.0], ["哈圈", "变身猎手", 74.48, 11816.0], ["霜弦", "极光狙击", 71.13, 14716.0], ["石页", "反伤先锋", 70.18, 8790.0], ["牛爷爷cos壮壮妈", "成长伏击", 72.39, 11412.0], ["Java", "故障法师", 70.82, 12652.0], ["亚", "双龙剑士", 69.23, 14376.0], ["永雏小菲", "音浪射手", 67.87, 13928.0], ["咪咕咪咕", "冰灯法师", 71.38, 15328.0], ["睡大觉", "幽灵赌徒", 72.9, 10440.0], ["臣疑逊", "迷雾剑客", 69.92, 14960.0], ["神奈寒竹", "双刀剑客", 91.82, 9936], ["雷米塔", "阵地打印师", 92.8, 15688], ["混沌·可爱·邪恶·笨笨·桶桶·下划线·粉色生物", "重锤飞将", 95.0, 14024], ["皮德斐艾尔", "导电术士", 94.78, 9724]], angles=['正面','45°','侧面','背面','游戏俯视','普攻','轮廓差异'], tags=['front','45','side','back','game','attack','diff'];
+const data=/*DATA*/[["奶龙", "反击斗士", 96.56, 15896], ["科奇曼", "空中火力", 74.26, 22284], ["零帧", "虚空刺客", 72.99, 16544], ["小火芯", "火场炮手", 74.48, 15440], ["绯契", "血刃斗士", 69.62, 13430], ["暗帝", "阵地规划师", 75.99, 13956], ["老吴", "猫群指挥", 70.06, 11730], ["哈圈", "变身猎手", 74.48, 11816], ["霜弦", "极光狙击", 71.13, 14716], ["石页", "反伤先锋", 70.18, 8790], ["牛爷爷cos壮壮妈", "成长伏击", 72.39, 11412], ["Java", "故障法师", 70.82, 12652], ["亚", "双龙剑士", 69.23, 14376], ["永雏小菲", "音浪射手", 61.75, 14168], ["咪咕咪咕", "冰灯法师", 71.38, 15328], ["睡大觉", "幽灵赌徒", 72.9, 10440], ["臣疑逊", "迷雾剑客", 69.92, 14960], ["神奈寒竹", "双刀剑客", 91.82, 9936], ["雷米塔", "阵地打印师", 92.79, 16988], ["混沌·可爱·邪恶·笨笨·桶桶·下划线·粉色生物", "重锤飞将", 95.0, 14024], ["皮德斐艾尔", "导电术士", 94.78, 13720], ["黑心腐竹脏小豆", "画饼傀儡师", 41.37, 6664]], angles=['正面','45°','侧面','背面','游戏俯视','普攻','轮廓差异'], tags=['front','45','side','back','game','attack','diff'];
 const el=id=>document.getElementById(id), num=i=>String(i).padStart(2,'0');
 let id=0,view=1;
 function pick(key,txt,fn){let btn=document.createElement('button');btn.innerHTML=txt;btn.onclick=fn;el(key).append(btn)}
@@ -35,7 +35,8 @@ const special={
  17:'神奈寒竹保留橙色狐耳、兜帽包边、浅紫白发和斜挂刀鞘，出招时亮刀。',
  18:'雷米塔的显示器有独立屏框、机壳和散热孔。悬浮方块随时间转动。',
  19:'白猫耳帽上的小生物、粉色长发、卫衣和三叉戟按选人卡建模。三叉戟平时斜背，释放大招时转到手中。',
- 20:'皮德斐艾尔保留红白配色、闪电头饰、白色护耳、山羊胡及向后展开的披风。'
+ 20:'皮德斐艾尔保留红白配色、闪电头饰、白色护耳、山羊胡及向后展开的披风。',
+ 21:'黑心腐竹脏小豆直接沿用原设简笔画：五齿黄冠、苦脸、尖耳与黑线小人。右侧红橙大饼是画饼投射物，左侧刺鞭是傀儡鞭道具；待机空手，出招时才出现，因此轮廓差异图的红色集中在两侧道具。'
 };
 function show(i,j){
  id=i;view=j;

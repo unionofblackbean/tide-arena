@@ -42,17 +42,17 @@
       ]
     ],
     "by_part": {
-      "ArmL": 1560.0,
-      "ArmR": 1560.0,
-      "Body": 4044.0,
-      "Head": 8448.0,
-      "LegL": 1708.0,
-      "LegR": 1708.0,
-      "Weapon": 3256.0
+      "ArmL": 1560,
+      "ArmR": 1560,
+      "Body": 4044,
+      "Head": 8448,
+      "LegL": 1708,
+      "LegR": 1708,
+      "Weapon": 3256
     },
-    "bytes": 408428.0,
+    "bytes": 408428,
     "sha256": "fac5ee4ee9fb54fdc70a5d5ac568d9b1484adcf422cb874d014a75c366a809b6",
-    "triangles": 22284.0
+    "triangles": 22284
   },
   "02": {
     "blender_xyz_bounds": [
@@ -68,18 +68,18 @@
       ]
     ],
     "by_part": {
-      "ArmL": 1560.0,
-      "ArmR": 1560.0,
-      "Body": 4288.0,
-      "Extra": 1168.0,
-      "Head": 3904.0,
-      "LegL": 1708.0,
-      "LegR": 1708.0,
-      "Weapon": 648.0
+      "ArmL": 1560,
+      "ArmR": 1560,
+      "Body": 4288,
+      "Extra": 1168,
+      "Head": 3904,
+      "LegL": 1708,
+      "LegR": 1708,
+      "Weapon": 648
     },
-    "bytes": 337092.0,
+    "bytes": 337092,
     "sha256": "8e76462ce0b58ee6ce70a5ea1a0c1cb3f777305662347f4f759ccde3460535fd",
-    "triangles": 16544.0
+    "triangles": 16544
   },
   "03": {
     "blender_xyz_bounds": [
@@ -95,17 +95,17 @@
       ]
     ],
     "by_part": {
-      "ArmL": 1560.0,
-      "ArmR": 1560.0,
-      "Body": 2916.0,
-      "Head": 4068.0,
-      "LegL": 1708.0,
-      "LegR": 1708.0,
-      "Weapon": 1920.0
+      "ArmL": 1560,
+      "ArmR": 1560,
+      "Body": 2916,
+      "Head": 4068,
+      "LegL": 1708,
+      "LegR": 1708,
+      "Weapon": 1920
     },
-    "bytes": 305192.0,
+    "bytes": 305192,
     "sha256": "43ffd368d2ac7a835881b2a334fa6f9905e32191cd2bc070f908974751ace5bc",
-    "triangles": 15440.0
+    "triangles": 15440
   },
   "04": {
     "blender_xyz_bounds": [
@@ -121,17 +121,17 @@
       ]
     ],
     "by_part": {
-      "ArmL": 1272.0,
-      "ArmR": 1272.0,
-      "Body": 1860.0,
-      "Head": 6476.0,
-      "LegL": 604.0,
-      "LegR": 604.0,
-      "Weapon": 1342.0
+      "ArmL": 1272,
+      "ArmR": 1272,
+      "Body": 1860,
+      "Head": 6476,
+      "LegL": 604,
+      "LegR": 604,
+      "Weapon": 1342
     },
-    "bytes": 589548.0,
+    "bytes": 589548,
     "sha256": "70f7ce92a995cf04ac09b80d424a91a02186ce517a05fd50dbc132a3a701c10a",
-    "triangles": 13430.0
+    "triangles": 13430
   },
   "05": {
     "blender_xyz_bounds": [
@@ -147,18 +147,18 @@
       ]
     ],
     "by_part": {
-      "ArmL": 1272.0,
-      "ArmR": 1272.0,
-      "Body": 2204.0,
-      "Head": 7152.0,
-      "LegL": 604.0,
-      "LegR": 604.0,
-      "Weapon": 648.0,
-      "WeaponL": 200.0
+      "ArmL": 1272,
+      "ArmR": 1272,
+      "Body": 2204,
+      "Head": 7152,
+      "LegL": 604,
+      "LegR": 604,
+      "Weapon": 648,
+      "WeaponL": 200
     },
-    "bytes": 688568.0,
+    "bytes": 688568,
     "sha256": "34555d312fffd5036bd70c75ea11f65b8d6ca946a6466740a20f3fae9e56f29d",
-    "triangles": 13956.0
+    "triangles": 13956
   },
   "06": {
     "blender_xyz_bounds": [
@@ -174,17 +174,17 @@
       ]
     ],
     "by_part": {
-      "ArmL": 1272.0,
-      "ArmR": 1272.0,
-      "Body": 1836.0,
-      "Head": 3958.0,
-      "LegL": 604.0,
-      "LegR": 604.0,
-      "Weapon": 2184.0
+      "ArmL": 1272,
+      "ArmR": 1272,
+      "Body": 1836,
+      "Head": 3958,
+      "LegL": 604,
+      "LegR": 604,
+      "Weapon": 2184
     },
-    "bytes": 488456.0,
+    "bytes": 488456,
     "sha256": "080e8798b409667bcf05dd822a72310b96f57194e871db04f1386379e9d09abc",
-    "triangles": 11730.0
+    "triangles": 11730
   },
   "07": {
     "blender_xyz_bounds": [
@@ -200,18 +200,18 @@
       ]
     ],
     "by_part": {
-      "ArmL": 1272.0,
-      "ArmR": 1408.0,
-      "Body": 1836.0,
-      "Collar": 2364.0,
-      "Head": 3088.0,
-      "LegL": 604.0,
-      "LegR": 604.0,
-      "Weapon": 640.0
+      "ArmL": 1272,
+      "ArmR": 1408,
+      "Body": 1836,
+      "Collar": 2364,
+      "Head": 3088,
+      "LegL": 604,
+      "LegR": 604,
+      "Weapon": 640
     },
-    "bytes": 502448.0,
+    "bytes": 502448,
     "sha256": "c3eb08b49c57122893c9b704a385f243f63900d9342335f11f5fb18f6f3269d3",
-    "triangles": 11816.0
+    "triangles": 11816
   },
   "08": {
     "blender_xyz_bounds": [
@@ -227,17 +227,17 @@
       ]
     ],
     "by_part": {
-      "ArmL": 1584.0,
-      "ArmR": 1584.0,
-      "Body": 2364.0,
-      "Head": 5924.0,
-      "LegL": 708.0,
-      "LegR": 708.0,
-      "Weapon": 1844.0
+      "ArmL": 1584,
+      "ArmR": 1584,
+      "Body": 2364,
+      "Head": 5924,
+      "LegL": 708,
+      "LegR": 708,
+      "Weapon": 1844
     },
-    "bytes": 387756.0,
+    "bytes": 387756,
     "sha256": "af8d5d8fc228dc828e44bf5d148a4dfe54f06ba3dde7e73b0377341ee61d0d37",
-    "triangles": 14716.0
+    "triangles": 14716
   },
   "09": {
     "blender_xyz_bounds": [
@@ -253,17 +253,17 @@
       ]
     ],
     "by_part": {
-      "ArmL": 1584.0,
-      "ArmR": 1584.0,
-      "Body": 1624.0,
-      "Head": 1266.0,
-      "LegL": 708.0,
-      "LegR": 708.0,
-      "Weapon": 1316.0
+      "ArmL": 1584,
+      "ArmR": 1584,
+      "Body": 1624,
+      "Head": 1266,
+      "LegL": 708,
+      "LegR": 708,
+      "Weapon": 1316
     },
-    "bytes": 267220.0,
+    "bytes": 267220,
     "sha256": "ed3e3dd031e9e330cb106fc798335f223894f003a7a923c8f7e2c97986c148b5",
-    "triangles": 8790.0
+    "triangles": 8790
   },
   "10": {
     "blender_xyz_bounds": [
@@ -279,17 +279,17 @@
       ]
     ],
     "by_part": {
-      "ArmL": 1584.0,
-      "ArmR": 1584.0,
-      "Body": 1888.0,
-      "Head": 4504.0,
-      "LegL": 708.0,
-      "LegR": 708.0,
-      "Weapon": 436.0
+      "ArmL": 1584,
+      "ArmR": 1584,
+      "Body": 1888,
+      "Head": 4504,
+      "LegL": 708,
+      "LegR": 708,
+      "Weapon": 436
     },
-    "bytes": 291632.0,
+    "bytes": 291632,
     "sha256": "53ec4ed4aa2dbf9f0ba57cf4818d8949f34a0ba5cafd575e12ba91941d55a39c",
-    "triangles": 11412.0
+    "triangles": 11412
   },
   "11": {
     "blender_xyz_bounds": [
@@ -305,17 +305,17 @@
       ]
     ],
     "by_part": {
-      "ArmL": 1584.0,
-      "ArmR": 1584.0,
-      "Body": 2128.0,
-      "Head": 4580.0,
-      "LegL": 708.0,
-      "LegR": 708.0,
-      "Weapon": 1360.0
+      "ArmL": 1584,
+      "ArmR": 1584,
+      "Body": 2128,
+      "Head": 4580,
+      "LegL": 708,
+      "LegR": 708,
+      "Weapon": 1360
     },
-    "bytes": 342412.0,
+    "bytes": 342412,
     "sha256": "a3ad17eeaebd0da34ea1fbae92e3a8de0c1e8283fa3449fe5fe41fa0773548c6",
-    "triangles": 12652.0
+    "triangles": 12652
   },
   "12": {
     "blender_xyz_bounds": [
@@ -331,17 +331,17 @@
       ]
     ],
     "by_part": {
-      "ArmL": 1116.0,
-      "ArmR": 1116.0,
-      "Body": 3204.0,
-      "Head": 7100.0,
-      "LegL": 560.0,
-      "LegR": 560.0,
-      "Weapon": 720.0
+      "ArmL": 1116,
+      "ArmR": 1116,
+      "Body": 3204,
+      "Head": 7100,
+      "LegL": 560,
+      "LegR": 560,
+      "Weapon": 720
     },
-    "bytes": 549732.0,
+    "bytes": 549732,
     "sha256": "a14ff3d1292a03d4b74a815887d7ea38ada5d29906834c0824e99965e638dd28",
-    "triangles": 14376.0
+    "triangles": 14376
   },
   "13": {
     "blender_xyz_bounds": [
@@ -383,17 +383,17 @@
       ]
     ],
     "by_part": {
-      "ArmL": 1116.0,
-      "ArmR": 1116.0,
-      "Body": 1816.0,
-      "Head": 8460.0,
-      "LegL": 560.0,
-      "LegR": 560.0,
-      "Weapon": 1700.0
+      "ArmL": 1116,
+      "ArmR": 1116,
+      "Body": 1816,
+      "Head": 8460,
+      "LegL": 560,
+      "LegR": 560,
+      "Weapon": 1700
     },
-    "bytes": 519120.0,
+    "bytes": 519120,
     "sha256": "6e92fbe4ed9e3ff5840ece16c133f3f3e7eefc092df3333cc57dee4a7643b7c3",
-    "triangles": 15328.0
+    "triangles": 15328
   },
   "15": {
     "blender_xyz_bounds": [
@@ -409,18 +409,18 @@
       ]
     ],
     "by_part": {
-      "ArmL": 1116.0,
-      "ArmR": 1116.0,
-      "Body": 876.0,
-      "Head": 4964.0,
-      "LegL": 560.0,
-      "LegR": 560.0,
-      "Sleep": 816.0,
-      "Weapon": 432.0
+      "ArmL": 1116,
+      "ArmR": 1116,
+      "Body": 876,
+      "Head": 4964,
+      "LegL": 560,
+      "LegR": 560,
+      "Sleep": 816,
+      "Weapon": 432
     },
-    "bytes": 320120.0,
+    "bytes": 320120,
     "sha256": "6d642f28cd9877f88f17e3a902b80af859de738b3f43ec7fc82798325e21bad1",
-    "triangles": 10440.0
+    "triangles": 10440
   },
   "16": {
     "blender_xyz_bounds": [
@@ -436,17 +436,17 @@
       ]
     ],
     "by_part": {
-      "ArmL": 1116.0,
-      "ArmR": 1116.0,
-      "Body": 3204.0,
-      "Head": 7684.0,
-      "LegL": 560.0,
-      "LegR": 560.0,
-      "Weapon": 720.0
+      "ArmL": 1116,
+      "ArmR": 1116,
+      "Body": 3204,
+      "Head": 7684,
+      "LegL": 560,
+      "LegR": 560,
+      "Weapon": 720
     },
-    "bytes": 536556.0,
+    "bytes": 536556,
     "sha256": "190fcca33c840bf4594c68014badc55a25a9e3e6088d853239c3402847646dd6",
-    "triangles": 14960.0
+    "triangles": 14960
   },
   "17": {
     "blender_xyz_bounds": [
@@ -558,5 +558,33 @@
     "bytes": 396572,
     "sha256": "2b3af40d4ab5408d6b62e037a4af721137ed2c5727e169cd56dea8bd3ca1202c",
     "triangles": 13720
+  },
+  "21": {
+    "blender_xyz_bounds": [
+      [
+        -38.431,
+        -12.7,
+        0.85
+      ],
+      [
+        35.8,
+        11.5,
+        83.0
+      ]
+    ],
+    "by_part": {
+      "ArmL": 208,
+      "ArmR": 208,
+      "Body": 44,
+      "Face": 1052,
+      "Head": 1172,
+      "LegL": 208,
+      "LegR": 208,
+      "Weapon": 2500,
+      "WeaponL": 1064
+    },
+    "bytes": 202220,
+    "sha256": "27de0279a0a85ea35f074779010f83d29366694fc3a88313a95d0e5c61ae62b8",
+    "triangles": 6664
   }
 }

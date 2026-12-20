@@ -119,7 +119,7 @@ var visual={}
 func cell(i):
 	return Vector2(22+i%6*134,102+floori(i/6.0)*122)
 
-# 每张卡独立图片区：描边 3、姓名条 30，图片区只占上方剩余空间；21 人按 6 列 × 4 行排布。
+# 每张卡独立图片区：描边 3、姓名条 30，图片区只占上方剩余空间；22 人按 6 列 × 4 行排布。
 func card_area(p):
 	return Rect2(p.x+3,p.y+2,122,80)
 
@@ -134,7 +134,7 @@ func picker():
 		box(p.x,p.y,128,112,c.darkened(0.38),14)
 		box(p.x,p.y+80,128,32,GOLD if active else INK,10)
 		art.draw_card(self,i,card_area(p),clock+i)
-		var card_name="壮壮妈" if i==10 else R.DATA[i][0]
+		var card_name="壮壮妈" if i==10 else (R.full_name(i) if i==21 else R.DATA[i][0])
 		if card_name.length()>12:
 			var half=ceili(card_name.length()/2.0)
 			txt(card_name.substr(0,half),p.x,p.y+94,10,INK if active else Color.WHITE,128)
@@ -151,6 +151,9 @@ func picker():
 		txt(R.full_name(chosen),838,285,14,Color.WHITE,394)
 		txt(h[1],838,305,16,GOLD,394)
 		txt("生命 %d     移速 %d"%[R.HP[chosen],R.SPEED[chosen]],838,324,18,MINT,394)
+	elif chosen==21:
+		txt(R.full_name(chosen)+"  ·  "+h[1],838,289,20,Color.WHITE,394)
+		txt("生命 %d     移速 %d"%[R.HP[chosen],R.SPEED[chosen]],838,322,18,MINT,394)
 	else:
 		txt(R.full_name(chosen) if chosen==5 else h[0]+"  ·  "+h[1],838,291,23 if chosen!=10 else 19,Color.WHITE,394)
 		txt("生命 %d     移速 %d"%[R.HP[chosen],R.SPEED[chosen]],838,322,18,MINT,394)
@@ -272,6 +275,7 @@ func arena(quiet=false):
 		if b.rooted>0: label="定身"
 		if b.stun>0: label="冰封" if b.freeze>0. else "眩晕"
 		if b.ghost>0: label="幽灵"
+		if float(b.get("puppet",0.0))>0.0: label="傀儡·"+label
 		if b.hero==19: label=fit(label,13,150)
 		outline(label,pos-Vector2(0,26),16 if b.hero!=19 else 13,c)
 		outline(str(int(b.hp)),pos-Vector2(0,5),20,Color.WHITE)

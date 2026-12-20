@@ -5,6 +5,9 @@ const PUBLIC=["id","hero","k","d","a","damage","bot"]
 const FULL=["p","aim","hp","maxhp","dead","shield","safe","hit","reveal","ult","buff","moving","action","time","seq","hitseq","ghost","stun","form","locked","lock_id","rooted","alt","pose","roll","cast_aim","freeze","charge","charge_len","stealth"]
 const TRI=19
 const PIDE=20
+const DIRTY=21
+const DIRTY_PUPPET_TIME=10.0
+const DIRTY_TRUCK_TIME=1.15
 const TRI_CORE_R=84.0
 const TRI_SLAM_R=150.0
 var rng=RandomNumberGenerator.new()
@@ -32,6 +35,7 @@ func init_hero(a):
 		if a.hero==13: a.charges=20
 		if a.hero==TRI: _tri_init(a)
 		elif a.hero==PIDE: _pide_init(a)
+		elif a.hero==DIRTY: _dirty_init(a)
 
 
 func snapshot(i):
@@ -40,6 +44,9 @@ func snapshot(i):
 		var d={}
 		for k in PUBLIC: d[k]=b[k]
 		d.dead=b.dead if b.dead>0 else -1.0
+		d["puppet"]=b.get("puppet",0.0)
+		d["puppet_by"]=b.get("puppet_by",-1)
+		d["flat"]=b.get("flat",0.0)
 		if b.id==i or left<=0 or visible(players[i],b):
 			for k in FULL: d[k]=b[k]
 			var bn=0
@@ -58,7 +65,7 @@ func snapshot(i):
 
 func damage(a,b,n,kind="a"):
 	if b.dead>0 or b.ghost>0 or b.safe>0 or b.dodge>0 or n<=0: return 0
-	var ally=allied(a.id,b.id)
+	var ally=not hostile(a,b)
 	if ally:
 		if not (a.hero==PIDE and kind=="allyzap"): return 0
 		if b.hp<=1: return 0
@@ -169,7 +176,11 @@ func eliminate(a,b):
 	b.charge=0.
 	b.ghost=0
 	b.d+=1
-	if not allied(a.id,b.id):
+	b.puppet=0.0
+	b.puppet_by=-1
+	b.flat=0.0
+	for key in ["_puppet","_puppet_by","_flat","_fly","_fly_t0","_fly_h"]: b.extra.erase(key)
+	if hostile(a,b):
 		a.k+=1
 		if a.hero<8: kit_kill(a,b)
 	fx(b.p,105,b.hero,0.5)
@@ -238,7 +249,28 @@ func tick(dt,inputs):
 			if a.ghost<=0:
 				eliminate(players[a.extra.killer],a)
 				continue
+		# 21 号：傀儡与压扁状态由服务端计时，同时写入展示字段供客户端安全读取。
+		if a.extra.has("_puppet"):
+			if float(a.extra["_puppet"])>elapsed:
+				a.puppet=maxf(0.0,float(a.extra["_puppet"])-elapsed)
+				a.puppet_by=int(a.extra.get("_puppet_by",-1))
+			else:
+				a.puppet=0.0
+				a.puppet_by=-1
+				a.extra.erase("_puppet")
+				a.extra.erase("_puppet_by")
+		else:
+			a.puppet=0.0
+			a.puppet_by=-1
+		if a.extra.has("_flat"):
+			if float(a.extra["_flat"])>elapsed: a.flat=maxf(0.0,float(a.extra["_flat"])-elapsed)
+			else:
+				a.flat=0.0
+				a.extra.erase("_flat")
+		else:
+			a.flat=0.0
 		var cmd=bot_input(a) if a.bot else inputs[a.id]
+		if a.puppet>0.0: cmd=_puppet_input(a)
 		a.mult=1.0
 		# 皮德斐艾尔的超频与麻痹移速修正；到期自动清除。
 		if int(a.extra.get("_oc",0))>0:
@@ -250,8 +282,22 @@ func tick(dt,inputs):
 		a.hold=bool(cmd[2]&1)
 		a.moving=cmd[0].length_squared()>0.01 and a.stun<=0
 		a.move_dir=cmd[0].normalized() if a.moving and a.rooted<=0. else Vector2.ZERO
-		# 科奇曼 Q：真实高度状态，登机离地上升，结束或被击落下降落地；其余角色高度回到地面。
-		if a.hero==1:
+		# 真实高度：科奇曼登机；被大运击飞的单位走抛物线，其余角色高度回到地面。
+		if a.extra.has("_fly"):
+			var fly_end=float(a.extra["_fly"])
+			if elapsed>=fly_end:
+				a.extra.erase("_fly")
+				a.extra.erase("_fly_t0")
+				a.extra.erase("_fly_h")
+				a.alt=0.0
+				a.stun=maxf(a.stun,0.22)
+				fx(a.p,56,DIRTY,0.22)
+			else:
+				var fly_t0=float(a.extra.get("_fly_t0",fly_end-0.72))
+				var fly_span=maxf(0.05,fly_end-fly_t0)
+				var fly_f=clampf((elapsed-fly_t0)/fly_span,0.0,1.0)
+				a.alt=sin(fly_f*PI)*float(a.extra.get("_fly_h",112.0))
+		elif a.hero==1:
 			var goal=130.0 if a.ult>0 else 0.0
 			a.alt=move_toward(a.alt,goal,(165.0 if goal>a.alt else 250.0)*dt)
 		elif a.hero!=TRI:
@@ -260,6 +306,10 @@ func tick(dt,inputs):
 		elif a.hero in [KANA,REMI]: duo_step(a,dt)
 		elif a.hero>=TRI: late_step(a,dt)
 		else: step_special(a,dt)
+		if a.hero==DIRTY and a.ult>0.0:
+			a.windup=0.0
+			a.charge=0.0
+			continue
 		if a.roll>0.:
 			var speed=(236. if a.extra.get("roll_pounce",false) else 116.)/.42
 			move_player(a,a.cast_aim*minf(dt,a.roll)*speed)
@@ -322,7 +372,7 @@ func _start_attack(a):
 		2,5:
 			close=not _cone(a,166. if a.hero==2 else 140.).is_empty()
 			time=.10 if close else .055
-		3,6,15,18,20: time=.08
+		3,6,15,18,20,21: time=.08
 		4,12,14,16: time=.09
 		9,10: time=.16
 		11: time=.12
@@ -395,7 +445,7 @@ func advance(s,dt):
 		return true
 	if not aerial and kit_block(s): return true
 	for b in players:
-		if allied(b.id,a.id) or b.dead>0 or b.safe>0 or b.ghost>0 or end.distance_squared_to(b.p)>s[7]*s[7]: continue
+		if not hostile(a,b) or b.dead>0 or b.safe>0 or b.ghost>0 or end.distance_squared_to(b.p)>s[7]*s[7]: continue
 		# 真实高度：地面弹道从空中机体下方穿过；导弹/空中攻击可命中空中单位。
 		if b.get("alt",0.0)>44.0 and not aerial: continue
 		if s[8].has(b.id): continue
@@ -421,6 +471,8 @@ func advance(s,dt):
 				burn(a,b,2,12)
 			elif a.hero==14:
 				b.slow=1.4
+			elif s[6]=="pancake":
+				fx(b.p,44,DIRTY,0.16)
 		if not s[8].get("pierce",false): return true
 	return false
 
@@ -590,6 +642,7 @@ func special(a,i):
 	if a.hero==REMI: return printer(a,i)
 	if a.hero==TRI: return tri_cast(a,i)
 	if a.hero==PIDE: return pide_cast(a,i)
+	if a.hero==DIRTY: return dirty_cast(a,i)
 	var x=a.extra
 	match a.hero:
 		8:
@@ -1116,3 +1169,143 @@ func _pide_step(a,dt):
 func late_step(a,dt):
 	if a.hero==TRI: _tri_step(a,dt)
 	elif a.hero==PIDE: _pide_step(a,dt)
+	elif a.hero==DIRTY: _dirty_step(a,dt)
+
+# ── 21 号 黑心腐竹脏小豆：画饼普攻、15 秒傀儡鞭（10 秒自动傀儡）与大运冲撞 ──
+func _dirty_init(a):
+	a.extra={"combo":0,"last":-10.0,"tick":0.0,"power":false,"stock":0.0,"counter":0,"echo":0,"bonus":0,
+		"marks":[0,0,0,0,0,0],"debt":[0,0,0,0,0,0],"phase":0,"until":0.0,"back":0.0,"swap":false,
+		"guard":0.0,"protection":0.0,"_truck_dir":Vector2.RIGHT,"_truck_hit":{},
+		"_puppet":0.0,"_puppet_by":-1,"_flat":0.0,"_fly":0.0,"_fly_t0":0.0,"_fly_h":0.0}
+
+# 傀儡自动控制：朝服主的敌人靠近并用画饼普攻攻击场上其他玩家，不改动其原技能冷却。
+func _puppet_input(a):
+	var master=int(a.extra.get("_puppet_by",-1))
+	if master<0: master=a.id
+	var best=null
+	var best_d=1.0e12
+	for b in players:
+		if b.id==a.id or b.dead>0 or b.ghost>0 or b.alt>44.0: continue
+		if b.id==master: continue
+		var d=a.p.distance_squared_to(b.p)
+		if d<best_d:
+			best_d=d
+			best=b
+	if best==null:
+		var roam=a.aim if a.aim!=Vector2.ZERO else Vector2.RIGHT
+		return [roam*0.45,roam,0]
+	var dir=a.p.direction_to(best.p)
+	var dist=sqrt(best_d)
+	var step=dir*clampf((dist-165.)/65.,-1.,1.)+dir.orthogonal()*sin(elapsed*2.6+a.id)*0.45
+	return [step,dir,1 if dist<430. else 0]
+
+func _segment_near(a,b,p,r):
+	var ab=b-a
+	var rr=r*r
+	if ab.length_squared()<0.0001: return a.distance_squared_to(p)<=rr
+	var t=clampf((p-a).dot(ab)/ab.length_squared(),0.0,1.0)
+	return (a+ab*t).distance_squared_to(p)<=rr
+
+func _dirty_truck_bump(a,b,dir):
+	if rng.randf()<0.5:
+		b.extra["_fly_t0"]=elapsed
+		b.extra["_fly"]=elapsed+0.72
+		b.extra["_fly_h"]=114.0+rng.randf_range(-8.0,14.0)
+		b.stun=maxf(b.stun,0.55)
+		b.windup=0.0
+		b.charge=0.0
+		knock(b,dir.normalized()*195.0+dir.orthogonal()*rng.randf_range(-55.0,55.0))
+		fx(b.p,86,DIRTY,0.32)
+		effects.append([b.p,0.42,0,DIRTY,0.42,"launch"])
+	else:
+		b.extra["_flat"]=elapsed+2.4
+		b.flat=2.4
+		b.stun=maxf(b.stun,0.9)
+		b.rooted=maxf(b.rooted,1.4)
+		b.windup=0.0
+		b.charge=0.0
+		fx(b.p,88,DIRTY,0.32)
+		effects.append([b.p,0.55,0,DIRTY,0.55,"flatten"])
+
+func dirty_cast(a,i):
+	var x=a.extra
+	if i==0:
+		var s=shoot(a,a.aim,760.0,102.0,560.0,"pancake",31.0,a.p+a.aim*40.0)
+		s[8]["spin"]=0.0
+		a.cd[0]=0.62
+		fx(a.p+a.aim*48.0,38,DIRTY,0.18)
+		return true
+	elif i==1:
+		a.cd[1]=15.0
+		var hits=_cone(a,205.0,0.35)
+		for b in hits:
+			var valid=b.dead<=0 and b.ghost<=0 and b.safe<=0 and b.dodge<=0
+			damage(a,b,108.0,"whip")
+			if valid and b.dead<=0 and b.ghost<=0:
+				b.extra["_puppet"]=elapsed+DIRTY_PUPPET_TIME
+				b.extra["_puppet_by"]=a.id
+				b.puppet=DIRTY_PUPPET_TIME
+				b.puppet_by=a.id
+				b.windup=0.0
+				fx(b.p,84,DIRTY,0.38)
+				effects.append([a.p,0.36,0,DIRTY,0.36,b.p])
+		fx(a.p+a.aim*76.0,70,DIRTY,0.28)
+		return true
+	else:
+		if a.ult>0.0 or a.dead>0.0: return false
+		var dir=a.aim.normalized() if a.aim!=Vector2.ZERO else Vector2.RIGHT
+		a.ult=DIRTY_TRUCK_TIME
+		a.cd[2]=24.0
+		a.stun=0.0
+		a.slow=0.0
+		x["_truck_dir"]=dir
+		x["_truck_hit"]={}
+		for o in _owned(a,"truck"): o.ttl=0.0
+		var truck=obj(a,"truck",a.p,1.3,62.0)
+		truck.dir=dir
+		truck.stage=1
+		fx(a.p,100,DIRTY,0.35)
+		return true
+
+func _dirty_step(a,dt):
+	a.info="大运冲撞" if a.ult>0.0 else "画饼 / 傀儡鞭"
+	if a.ult>0.0 and a.dead<=0.0:
+		a.stun=0.0
+		a.slow=0.0
+		a.moving=false
+		var x=a.extra
+		var dir=x.get("_truck_dir",a.aim)
+		if dir==Vector2.ZERO: dir=a.aim if a.aim!=Vector2.ZERO else Vector2.RIGHT
+		dir=dir.normalized()
+		var before=a.p
+		var stepv=dir*760.0*dt
+		move_player(a,stepv)
+		if a.alt>0.0: a.alt=move_toward(a.alt,0.0,520.0*dt)
+		var hit=x["_truck_hit"]
+		for b in players:
+			if allied(a.id,b.id) or b.dead>0 or b.ghost>0 or b.alt>44.0: continue
+			if hit.has(b.id): continue
+			if _segment_near(before,a.p,b.p,82.0) or a.p.distance_squared_to(b.p)<=82.0*82.0:
+				hit[b.id]=true
+				var valid=b.safe<=0.0 and b.dodge<=0.0
+				damage(a,b,190.0,"truck")
+				if valid and b.dead<=0 and b.ghost<=0:
+					_dirty_truck_bump(a,b,dir)
+		var truck=null
+		for o in _owned(a,"truck"):
+			truck=o
+			break
+		if truck==null:
+			truck=obj(a,"truck",a.p,1.4,62.0)
+		truck.p=a.p
+		truck.dir=dir
+		truck.stage=1
+		truck.ttl=maxf(0.08,a.ult+0.06)
+		if before.distance_to(a.p)<stepv.length()*0.35:
+			a.ult=0.0
+			truck.ttl=0.08
+			blast(a.p,88,DIRTY)
+			fx(a.p,100,DIRTY,0.3)
+	else:
+		for o in _owned(a,"truck"):
+			if o.ttl>0.12: o.ttl=0.10

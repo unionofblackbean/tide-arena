@@ -140,16 +140,66 @@ func aircraft(p,aim,t,alt_,live):
 		part("s",Vector3(0,4,-42-6*sin(t*30)),Vector3(9,8,20),"ff7a2f")
 	local_frame=Transform3D.IDENTITY
 
+# 21 号 Q：大运重卡（蓝驾驶室、红橙货斗、黄色保险杠与车灯），角色站在货斗中央随车冲撞。
+func truck_model(p,aim,t,live=true,scale=1.0,base_y=0.0):
+	var yaw=atan2(aim.x,aim.y)
+	var bob=sin(t*30.)*1.6 if live else 0.0
+	local_frame=Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*scale),at(p,base_y+bob))
+	var tire="171522"; var hub="ffd35e"; var cab="2f86e8"; var cab_hi="69bcff"
+	var bed="f05c3b"; var bed_hi="ff8660"; var trim="ffd35e"; var glass="a6ecff"
+	part("b",Vector3(0,21,-4),Vector3(52,10,104),"24263b")
+	part("b",Vector3(0,29,-18),Vector3(58,5,64),bed)
+	part("b",Vector3(-27,38,-18),Vector3(6,18,64),bed)
+	part("b",Vector3(27,38,-18),Vector3(6,18,64),bed)
+	part("b",Vector3(0,38,-49),Vector3(58,18,6),bed_hi)
+	part("b",Vector3(0,47,-49),Vector3(62,5,8),trim)
+	for k in [-1,1]:
+		part("b",Vector3(k*30.5,38,-18),Vector3(1.4,6,50),trim)
+	part("b",Vector3(0,34,34),Vector3(52,34,34),cab)
+	part("b",Vector3(0,52,32),Vector3(48,8,28),cab_hi)
+	part("b",Vector3(0,41,51.5),Vector3(42,17,3),glass)
+	for k in [-1,1]:
+		part("b",Vector3(k*26.5,42,36),Vector3(2,14,18),glass)
+		part("b",Vector3(k*18,30,52),Vector3(10,8,3),"ffe66b")
+		part("b",Vector3(k*25,52,19),Vector3(6,22,6),"454a66")
+		part("b",Vector3(k*25,64,19),Vector3(7,4,7),"d4dced")
+	part("b",Vector3(0,27,52.5),Vector3(28,10,3),"22253a")
+	for j in [-1,0,1]: part("b",Vector3(j*8,27,54.4),Vector3(4,9,1.5),trim)
+	part("b",Vector3(0,20,53),Vector3(58,7,7),cab_hi)
+	part("b",Vector3(0,22,-54),Vector3(56,6,6),"24263b")
+	for k in [-1,1]:
+		for z in [-34.0,10.0,44.0]:
+			part("s",Vector3(k*30.5,15,z),Vector3(20,30,30),tire)
+			part("s",Vector3(k*38.5,15,z),Vector3(5,13,13),hub)
+			part("s",Vector3(k*41.5,15,z),Vector3(2,5,5),tire)
+	if live:
+		for k in [-1,1]:
+			push("s",Vector3(k*18,30,68+sin(t*28)*3),Vector3(11,13,22),"fff2a8",Vector3.ZERO,.35)
+			push("s",Vector3(k*18,30,25),Vector3(7,7,7),"ff6969",Vector3.ZERO,.85)
+	local_frame=Transform3D.IDENTITY
+
+func whip_trace(p,aim,phase,t):
+	var fade=clampf(sin(PI*clampf(phase,0.,1.))+.25,0.,1.)
+	var head=-1.25+phase*2.35
+	for k in 5:
+		var d=aim.rotated(head-k*0.12)
+		stroke3(at(p+d*52.0,45.0-k*1.5),at(p+d*172.0,25.0-k*1.0),maxf(2.0,9.0-k*1.4),"d890ff" if k%2 else "f4dcff",fade*(1.-k*.15))
+	var tip=p+aim.rotated(head)*172.0
+	push("s",at(tip,26),Vector3.ONE*(13+8*absf(sin(phase*PI*2))),"ffe9a8",Vector3(t*5,t*3,0),.85*fade)
+	ring(p+aim*90,46,"c987ff",3,.35*fade)
+
 func hero(h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor=1.0,combo=0,sheathed=false,alt_=0.0,state={}):
 	puppets.preview=preview_only
 	if not (h==1 and alt_>=40.0 and not preview_only):
-		puppets.pose(self,h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor,sheathed,combo,state)
+		puppets.pose(self,h,p,aim,walk,t,action,phase,form,hidden,hit,scale_factor,sheathed,combo,state,alt_)
 	if form and h==2:
 		ring(p,34,"e292ff",96)
 	if h==1 and (form or alt_>0.5):
 		fade=.85 if hidden else 1.
 		aircraft(p,aim,t,alt_,form)
 		fade=1.
+	if preview_only and h==21 and form:
+		truck_model(p,aim,t,false,.68,2.0)
 
 const GLYPH={"0":["111","101","101","101","111"],"1":["010","110","010","010","111"]}
 func _glyph(bit:int,center:Vector3,tangent:Vector3,col:String):
@@ -194,8 +244,19 @@ func sync(view):
 		disk(p+Vector2(12,5),33,"160e2e",2.3,.52)
 		var alt=float(b.get("alt",0.0))
 		if b.hero==1 and alt>44.: disk(p,33,"160e2e",2.3,.52)
+		if alt>4.0: ring(p,27.+18.*(1.-clampf(alt/150.,0.,1.)),"e8d7ff",2,.40)
 		disk(p,36,c,3,.44)
 		ring(p,37,c,4)
+		var puppet_t=float(b.get("puppet",0.0))
+		if puppet_t>0.0:
+			ring(p,45,"c56dff",4,.55+.2*sin(t*9.))
+			for k in 3: push("s",at(p+Vector2.RIGHT.rotated(t*2.4+k*TAU/3.)*26.,80.+sin(t*6.+k)*4.),Vector3.ONE*6,"e7b8ff",Vector3.ZERO,.8)
+			var master_id=int(b.get("puppet_by",-1))
+			if master_id>=0 and master_id<game.players.size() and game.visible(a,game.players[master_id]):
+				var mp=view.hero_pos(game.players[master_id])
+				stroke3(at(p,40.),at(mp,40.),3.5,"d284ff",.45+.2*sin(t*8.))
+		if float(b.get("flat",0.0))>0.0:
+			for k in 4: push("s",at(p+Vector2.RIGHT.rotated(t*3.2+k*TAU/4.)*33.,14.+7.*sin(t*8.+k)),Vector3.ONE*7,"ffe178",Vector3.ZERO,.85)
 		if b.hero==13 and b.ult>0: sound_wall(p,215.,t)
 		if b.hero==12 and b.buff>0:
 			ring(p,150.,"80e8b2",4.,.32)
@@ -226,6 +287,9 @@ func sync(view):
 		var actor_aim=b.cast_aim if b.roll>0. or (b.action==2 and phase<1. and b.hero!=13) else b.aim
 		# 17 号格挡姿态不再覆盖动作：buff 期间重新普攻时按最近一次实际释放的招式显示。
 		hero(b.hero,p,actor_aim,b.moving,t,b.action,phase,b.ult>0 or (b.hero==13 and b.buff>0),hiding or b.ghost>0 or b.stealth,b.hit,1.0,b.form,b.hero==12 and b.ult>0,alt,b)
+		if b.hero==21:
+			if b.action==3 and phase<1.0: whip_trace(p,actor_aim,phase,t)
+			if b.ult>0.0: ring(p,58.,"ffd35e",3,.4)
 		if b.hero==13 and b.action==2 and phase<.9:
 			var mz=p+b.aim*52
 			push("s",at(mz,46),Vector3.ONE*(13+5*sin(t*66)),"ffe66b",Vector3(0,0,t*30),.85)
@@ -271,6 +335,20 @@ func sync(view):
 			rocket(p,dir,float(s[8].get("alt",0.))+8.,t)
 			continue
 		var kind=s[6]
+		if kind=="pancake":
+			disk(s[0],16,"160e2e",2.4,.36)
+			local_frame=pivot(at(s[0],38.+5.*sin(t*14.)),Vector3(0,atan2(dir.x,dir.y),0))
+			local_frame=local_frame*pivot(Vector3.ZERO,Vector3(.25*sin(t*9.),t*12.,.25*cos(t*11.)))
+			push("s",Vector3.ZERO,Vector3(31,7,25),"ff6f2b")
+			push("s",Vector3(0,2.4,0),Vector3(25,4.5,19.5),"ff9d46")
+			for i in 9:
+				var sa=t*2.+i*2.3
+				var sr=2.2+float(i%3)*2.4
+				push("s",Vector3(cos(sa)*sr*2.2,5.4,sin(sa)*sr*1.5),Vector3(3.6,1.6,4.2),"ffe14a",Vector3(0,sa,0))
+			for j in 3:
+				push("s",Vector3(sin(t*17+j)*7,-3,-20-j*8),Vector3(5-j,4,7),"ffd76a",Vector3(0,t*4+j,0),.55-j*.12)
+			local_frame=Transform3D.IDENTITY
+			continue
 		if kind in ["basketball","yarn","flame","chicken","ice","lantern"] or (h==2 and kind in ["a","echo"]):
 			y+=float(s[8].get("alt",0.))
 			disk(p,11,DARK,2,.36)
@@ -320,6 +398,15 @@ func sync(view):
 		var c=R.TINT[h]
 		var p=o.p
 		var y=18+sin(t*4)*5
+		if o.type=="truck":
+			var tdir=o.get("dir",Vector2.DOWN)
+			disk(p+Vector2(8,5),56,"100b22",2.4,.5)
+			for k in 3:
+				var dq=p-tdir*(56.+k*17.+18.*fposmod(t*3.2+k*.37,1.))
+				push("s",at(dq+Vector2(sin(t*9.+k)*10.,0),9.+7.*k),Vector3(13.+k*3.,10.+k*2.,13.+k*3.),"d9c8e6",Vector3(0,t*3.+k,0),.24-k*.05)
+			ring(p,56.+.8*sin(t*18.),"ffd35e",3,.42)
+			truck_model(p,tdir,t,true,1.0,0.0)
+			continue
 		if h==18:
 			construction(o,t,B.allied(o.id,me))
 			continue
@@ -387,6 +474,20 @@ func sync(view):
 		if f.size()>5 and f[5] is String:
 			if f[5]=="smoke":
 				smoke(f[0],f[2],progress,t,c)
+			elif f[5]=="launch":
+				var lc=f[0]
+				for k in 3:
+					var la=t*2.+k*TAU/3.
+					var lq=lc+Vector2(cos(la)*30.,sin(la)*17.)
+					stroke3(at(lq,30.+20.*progress),at(lq+Vector2(0,-26.-22.*progress),35.),5.,"ffd76a",.85*(1.-progress))
+				ring(lc,44.+progress*36.,"ffcf55",5.,.7*(1.-progress))
+			elif f[5]=="flatten":
+				var fc=f[0]
+				ring(fc,44.+progress*34.,"ffb13b",6.,.8*(1.-progress))
+				for k in 4:
+					var fa=progress*3.+k*TAU/4.
+					var fq=fc+Vector2.RIGHT.rotated(fa)*(24.+progress*38.)
+					push("c",at(fq,14.+12.*sin(PI*progress)),Vector3(11,9,11),"ffe08a",Vector3(0,fa,0),.8*(1.-progress*.6))
 			elif f[5]=="fangs":
 				var lift=sin(PI*progress)
 				var p=f[0]
@@ -398,7 +499,10 @@ func sync(view):
 					push("c",Vector3(side*14,8.+13.*lift,-10),Vector3(11,29.*lift+2.,16),"a7b2ac",Vector3(-.31,0,side*.41))
 				local_frame=Transform3D.IDENTITY
 		elif f.size()>5:
-			if f[3]==8:
+			if f[3]==21:
+				stroke3(at(f[0],34.),at(f[5],34.),10.*(1.-progress)+3.,"b76bff",.75*(1.-progress*.5))
+				stroke3(at(f[0],34.),at(f[5],34.),3.,"f3dcff",.9*(1.-progress*.5))
+			elif f[3]==8:
 				var width=(25. if f.size()>6 and f[6] else 15.)*(1.-progress*.8)
 				stroke3(at(f[0],42.),at(f[5],42.),width*1.9,"64d7ef",.32*(1.-progress))
 				stroke3(at(f[0],42.),at(f[5],42.),width,"bdfcff",.8*(1.-progress))
@@ -415,6 +519,11 @@ func sync(view):
 func attack_trace(b,p,aim,phase):
 	var fade=(1.-smoothstep(.55,.83,phase))*.83
 	var col=R.TINT[b.hero]
+	if b.hero==21:
+		var q=p+aim*(54.+22.*phase)
+		for k in [-1,0,1]:
+			stroke3(at(p+aim*34.,46.),at(q+aim.orthogonal()*k*11.,50.-absf(k)*4.),6.-absf(k)*1.5,"ffb23a" if k==0 else "ffe16a",fade)
+		return
 	if b.hero==2 and b.pose==0: return
 	if b.hero==1 and b.pose==0: return
 	if b.hero==9:

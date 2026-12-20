@@ -164,6 +164,10 @@ func reset():
 		b.safe=0.0
 		b.shield=0.0
 		b.aim=Vector2.DOWN
+		b.puppet=0.0
+		b.puppet_by=-1
+		b.flat=0.0
+		for key in ["_puppet","_puppet_by","_flat","_fly","_fly_t0","_fly_h"]: b.extra.erase(key)
 		if b.get("dummy",false):
 			b.hp=b.maxhp
 			b.dead=0.0

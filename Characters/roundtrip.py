@@ -3,7 +3,7 @@ import bpy,json,math,struct,hashlib
 from pathlib import Path
 root=Path(__file__).resolve().parent
 result={}
-for i in range(21):
+for i in range(22):
     num=f'{i:02}'
     p=root/'export'/f'{num}.glb'
     b=p.read_bytes()

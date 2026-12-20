@@ -23,6 +23,13 @@ const GRASS=[
 static func allied(i,j):
 	return (i&1)==(j&1)
 
+# 21 号傀儡会攻击施法者以外的场上其他玩家；普通单位仍按奇偶分队判断敌我。
+func hostile(a,b):
+	if a.id==b.id: return false
+	if float(a.get("puppet",0.0))>0.0:
+		return b.id!=int(a.get("puppet_by",-1))
+	return not allied(a.id,b.id)
+
 func score(id):
 	var total=0
 	for a in players:
@@ -49,7 +56,7 @@ func dict_player(i,h=0):
 		"pose":0,"windup":0.0,"cast_aim":Vector2.DOWN,"roll":0.0,"freeze":0.0,"charge":0.0,"charge_len":0.0,"stealth":false,
 		"shield":0.0,"slow":0.0,"dodge":0.0,"stun":0.0,"blind":0.0,"ult":0.0,"weaken":0.0,"hold":false,
 		"moving":false,"move_dir":Vector2.ZERO,"charges":0,"extra":{},"info":"","action":0,"time":1.0,"seq":0,"hitseq":0,"ghost":0.0,
-		"k":0,"d":0,"a":0,"damage":0,"bot":true,"walk":0.0,"mist":0.0,"bug":0.0,"lag":0.0,"buff":0.0,"form":0,"distance":-1.0,"paving":0.0,"drag":0.0,"locked":0.0,"lock_id":-1,"rooted":0.0,"alt":0.0}
+		"k":0,"d":0,"a":0,"damage":0,"bot":true,"walk":0.0,"mist":0.0,"bug":0.0,"lag":0.0,"buff":0.0,"form":0,"distance":-1.0,"paving":0.0,"drag":0.0,"locked":0.0,"lock_id":-1,"rooted":0.0,"alt":0.0,"puppet":0.0,"puppet_by":-1,"flat":0.0}
 
 func clear_line(a,b):
 	for w in WALLS:
@@ -75,7 +82,7 @@ func visible(a,b):
 func target(a):
 	var best=null
 	for b in players:
-		if not allied(a.id,b.id) and visible(a,b) and ((a.hero==5 and a.ult>0) or clear_line(a.p,b.p)) and (best==null or a.p.distance_to(b.p)<a.p.distance_to(best.p)):
+		if hostile(a,b) and visible(a,b) and ((a.hero==5 and a.ult>0) or clear_line(a.p,b.p)) and (best==null or a.p.distance_to(b.p)<a.p.distance_to(best.p)):
 			best=b
 	return best
 
@@ -185,7 +192,7 @@ func knock(b,v):
 func near(pos,radius,a):
 	var out=[]
 	for b in players:
-		if not allied(a.id,b.id) and b.dead<=0 and pos.distance_squared_to(b.p)<=radius*radius: out.append(b)
+		if hostile(a,b) and b.dead<=0 and pos.distance_squared_to(b.p)<=radius*radius: out.append(b)
 	return out
 
 func heal(a,n):

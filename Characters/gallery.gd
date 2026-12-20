@@ -14,10 +14,10 @@ func check():
 	var output=ProjectSettings.globalize_path("res://../Characters/review/")
 	var roster=Image.create(6*220,4*196,false,Image.FORMAT_RGBA8)
 	roster.fill(Color("32496d"))
-	var cards=Image.create(4*276,5*274,false,Image.FORMAT_RGBA8)
+	var cards=Image.create(4*276,6*274,false,Image.FORMAT_RGBA8)
 	cards.fill(Color("253958"))
-	var ids=[0,17,18,19,20]
-	for i in range(21):
+	var ids=[0,17,18,19,20,21]
+	for i in range(22):
 		var sheet=Image.create(6*400,330,false,Image.FORMAT_RGBA8)
 		sheet.fill(Color("354e73"))
 		var refpath=ProjectSettings.globalize_path("res://../Characters/ref/%02d.png"%i)
@@ -25,7 +25,7 @@ func check():
 		if i==0 or i>=17:
 			# Same scale and ground line as the orthographic model frame.
 			var card=Image.load_from_file(ProjectSettings.globalize_path("res://art/nailong.png" if i==0 else "res://art/hero%d.png"%i))
-			var origin={0:Vector2(121,350),17:Vector2(91,351),18:Vector2(150,350),19:Vector2(130,351),20:Vector2(111,353)}[i]
+			var origin={0:Vector2(121,350),17:Vector2(91,351),18:Vector2(150,350),19:Vector2(130,351),20:Vector2(111,353),21:Vector2(225,353)}[i]
 			card.resize(roundi(card.get_width()*.72),259,Image.INTERPOLATE_LANCZOS)
 			ref=Image.create(480,330,false,Image.FORMAT_RGBA8)
 			ref.blit_rect(card,Rect2i(Vector2i.ZERO,card.get_size()),Vector2i((Vector2(240,300)-origin*.72).round()))
