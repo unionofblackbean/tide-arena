@@ -332,10 +332,6 @@ func hud(a):
 		var base=origin if joystick>=0 else Vector2(157,561)
 		draw_circle(base,92,Color("13234888"))
 		draw_circle(base+stick*75,41,Color("ffffffe0"))
-	else:
-		box(24,635,342,61,INK)
-		txt("W A S D   移动    /    鼠标瞄准",42,674,20)
-		txt("TAB   记分板",42,700,15,Color("9fb9e6"))
 	pads(a)
 	var state="眩晕" if a.stun>0 else ("减速" if a.slow>0 else ("幽灵" if a.ghost>0 else ""))
 	var details=state+"  "+a.info
@@ -384,9 +380,6 @@ func training_hud(a):
 		var base=origin if joystick>=0 else Vector2(157,561)
 		draw_circle(base,92,Color("13234888"))
 		draw_circle(base+stick*75,41,Color("ffffffe0"))
-	else:
-		box(24,672,346,36,INK)
-		txt("W A S D 移动 / 鼠标瞄准 / 左键普攻",40,697,17)
 	pads(a)
 	box(457,648,366,48,INK)
 	txt("%d   %s"%[a.hp,a.info],457,680,18,MINT,366)
