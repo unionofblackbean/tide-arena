@@ -338,7 +338,7 @@ func sync(view):
 		if kind=="pancake":
 			var pk=B.DIRTY_PANCAKE_SCALE
 			disk(s[0],16.0*pk,"160e2e",2.4,.30)
-			local_frame=pivot(at(s[0],52.+6.*sin(t*14.)),Vector3(0,atan2(dir.x,dir.y),0))
+			local_frame=pivot(at(s[0],34.5+3.5*pk+5.*sin(t*14.)),Vector3(0,atan2(dir.x,dir.y),0))
 			local_frame=local_frame*pivot(Vector3.ZERO,Vector3(.25*sin(t*9.),t*12.,.25*cos(t*11.)))
 			push("s",Vector3.ZERO,Vector3(31,7,25)*pk,"ff6f2b")
 			push("s",Vector3(0,2.4,0)*pk,Vector3(25,4.5,19.5)*pk,"ff9d46")

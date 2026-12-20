@@ -48,11 +48,11 @@ func _initialize():
 	var hp0=b.hp
 	ok(g.cast(a,0),"画饼可释放")
 	ok(g.shots.size()==1 and g.shots[0][6]=="pancake" and g.shots[0][1].normalized().dot(a.aim)>.99,"画饼生成 pancake 子弹并沿瞄准方向飞行")
-	ok(absf(float(g.shots[0][7])-155.0)<0.01,"画饼投射物半径扩大五倍 (r=%.0f)"%float(g.shots[0][7]))
+	ok(absf(float(g.shots[0][7])-62.0)<0.01,"画饼投射物半径扩大为原来的两倍 (r=%.0f)"%float(g.shots[0][7]))
 	var saw_hit_fx=false
 	for j in 30:
 		g.tick(1.0/60.0,[[Vector2.ZERO,Vector2.ZERO,0],[Vector2.ZERO,Vector2.ZERO,0],[Vector2.ZERO,Vector2.ZERO,0],[Vector2.ZERO,Vector2.ZERO,0],[Vector2.ZERO,Vector2.ZERO,0],[Vector2.ZERO,Vector2.ZERO,0]])
-		if g.effects.any(func(f):return f.size()>3 and f[3]==21 and f[2]==86): saw_hit_fx=true
+		if g.effects.any(func(f):return f.size()>3 and f[3]==21 and f[2]==60): saw_hit_fx=true
 	ok(b.hp<hp0,"画饼命中目标造成伤害 hp=%d→%d"%[hp0,b.hp])
 	ok(saw_hit_fx,"画饼命中产生 21 号命中特效")
 

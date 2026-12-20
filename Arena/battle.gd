@@ -8,7 +8,7 @@ const PIDE=20
 const DIRTY=21
 const DIRTY_PUPPET_TIME=10.0
 const DIRTY_TRUCK_TIME=1.15
-const DIRTY_PANCAKE_SCALE=5.0
+const DIRTY_PANCAKE_SCALE=2.0
 const DIRTY_PANCAKE_R=31.0*DIRTY_PANCAKE_SCALE
 const TRI_CORE_R=84.0
 const TRI_SLAM_R=150.0
@@ -474,7 +474,7 @@ func advance(s,dt):
 			elif a.hero==14:
 				b.slow=1.4
 			elif s[6]=="pancake":
-				fx(b.p,86,DIRTY,0.22)
+				fx(b.p,60,DIRTY,0.18)
 		if not s[8].get("pierce",false): return true
 	return false
 
