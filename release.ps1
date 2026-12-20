@@ -56,7 +56,7 @@ function Invoke-TideGodot([string]$label,[string[]]$arguments,[string]$expect=''
 Invoke-TideGodot import @('--import')
 Invoke-TideGodot checks @('--script','checks.gd','--quit-after','20000') 'PASS '
 Invoke-TideGodot duo @('--script','../QA/duo_checks.gd','--quit-after','30000') 'PASS 12 waves'
-Invoke-TideGodot v019 @('--script','../QA/v019_checks.gd','--quit-after','30000') 'v019 CHECKS 37 FAILS 0'
+Invoke-TideGodot v019 @('--script','../QA/v019_checks.gd','--quit-after','30000') 'v019 CHECKS 38 FAILS 0'
 Invoke-TideGodot windows @('--export-release','Windows',"$dir/TideArena.exe")
 Invoke-TideGodot android @('--export-debug','Android',"$dir/TideArena.apk")
 $assets=@('TideArena.exe','TideArena.apk','TideArena-Models.zip')

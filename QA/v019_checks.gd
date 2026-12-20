@@ -39,6 +39,7 @@ func _initialize():
 	# 名称与数据表
 	ok(R.DATA.size()==22 and R.HP.size()==22 and R.SPEED.size()==22 and R.TINT.size()==22 and R.DESIGNERS.size()==22,"roster 已扩展到 22 人且各表等长")
 	ok(R.full_name(21)=="黑心腐竹脏小豆" and R.DATA[21][0]=="脏小豆","选人全名为黑心腐竹脏小豆，局内/简称为脏小豆")
+	ok(R.DESIGNERS[21]=="zxdnb" and R.DESIGNERS[16]=="阿唐awa","21 号脏小豆设计者为 zxdnb，16 号仍为阿唐awa")
 	ok(R.DATA[21][2]=="画饼" and R.DATA[21][4]=="傀儡鞭" and R.DATA[21][6]=="大运冲撞","三个技能名与设定一致")
 
 	# 平 A 画饼：沿瞄准方向扔出 pancake 投射物并造成伤害

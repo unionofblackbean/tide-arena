@@ -30,7 +30,7 @@ const CHARGED=[1,2,4,5,7,10,12,13,14,15,18]
 const TINT=["ffda55","ad7cff","835fff","ff772b","ed4368","15b595","ff9977","85b7ee","7fe5f5","dbb286","de78cd","dd804c","31d4ce","ff62b7","6fcaff","bab5ff","8a95c2","ff9642","20cff3","ffb347","ff5a4d","ffae33"]
 
 
-const DESIGNERS=["奶龙","cake","bf_skt","薯条","Aurora_su","暗帝","小顾","mcxtw","空想","渣渣灰","末影","刘扬和","校长","雷芳","咪咕咪咕","乱码","阿唐awa","寒竹","zxh","TT275101","yjxiang","阿唐awa"]
+const DESIGNERS=["奶龙","cake","bf_skt","薯条","Aurora_su","暗帝","小顾","mcxtw","空想","渣渣灰","末影","刘扬和","校长","雷芳","咪咕咪咕","乱码","阿唐awa","寒竹","zxh","TT275101","yjxiang","zxdnb"]
 const NEW_NAMES=[3,4,7,8,9]
 static func full_name(h):
 	return "暗帝·一個惡與善的規劃者" if h==5 else ("黑心腐竹脏小豆" if h==21 else DATA[h][0])
