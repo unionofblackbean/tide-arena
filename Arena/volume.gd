@@ -5,7 +5,6 @@ var batches={}
 var shapes={}
 var solid=ShaderMaterial.new()
 var glass=ShaderMaterial.new()
-var lawn=ShaderMaterial.new()
 var stage=false
 var local_frame=Transform3D.IDENTITY
 const DARK="202039"
@@ -29,21 +28,9 @@ void fragment(){
 	shade*=mix(.45,1.,smoothstep(.015,.20,rim));
 	ALBEDO=COLOR.rgb*shade;
 }"""
-	for mat in [solid,glass,lawn]: mat.shader=Shader.new()
+	for mat in [solid,glass]: mat.shader=Shader.new()
 	solid.shader.code=code
 	glass.shader.code=code.replace("ALBEDO=COLOR.rgb*shade;","ALBEDO=COLOR.rgb*mix(vec3(1.),shade,step(.609,COLOR.a)*step(COLOR.a,.611)); ALPHA=COLOR.a;")
-	lawn.shader.code=code.replace("void vertex()", """
-uniform vec2 actors[6];
-void vertex()""").replace("norm=normalize", """
-	vec2 center=MODEL_MATRIX[3].xz;
-	float grass=1.;
-	for(int i=0;i<6;i++) grass=min(grass,smoothstep(25.,92.,length(center-actors[i])));
-	float h=VERTEX.y+.5;
-	VERTEX.y=h*(.21+.79*grass)-.5;
-	VERTEX.xz*=1.32-.93*h;
-	VERTEX.x+=h*.21*sin(TIME*2.8+center.x*.08+center.y*.02);
-	COLOR.rgb*=mix(.52,1.,grass)*(.72+.37*h);
-	norm=normalize""")
 	var ball=SphereMesh.new()
 	ball.radial_segments=14
 	ball.rings=8
@@ -56,12 +43,6 @@ void vertex()""").replace("norm=normalize", """
 	cone.bottom_radius=0.5
 	cone.height=1
 	shapes.c=cone
-	var leaf=SphereMesh.new()
-	leaf.radius=.5
-	leaf.height=1
-	leaf.radial_segments=6
-	leaf.rings=3
-	shapes.g=leaf
 	var cyl=CylinderMesh.new()
 	cyl.radial_segments=20
 	cyl.height=1
@@ -111,7 +92,7 @@ func push(k,pos,size,tint,rot=Vector3.ZERO,alpha=1.0):
 		m.mesh=shapes[k]
 		var node=MultiMeshInstance3D.new()
 		node.multimesh=m
-		node.material_override=lawn if k=="g" else (glass if alpha<1 else solid)
+		node.material_override=glass if alpha<1 else solid
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 		batches[key]=[m,[],[],stage]

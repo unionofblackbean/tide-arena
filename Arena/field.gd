@@ -3,7 +3,8 @@ extends "res://combat_fx.gd"
 const B=preload("res://battle.gd")
 const R=preload("res://roster.gd")
 var cam=Camera3D.new()
-var random=RandomNumberGenerator.new()
+const Terrain=preload("res://terrain.gd")
+var landscape
 
 var preview_only=false
 var puppets=preload("res://actors/puppets.gd").new()
@@ -26,59 +27,16 @@ func _ready():
 		cam.rotation.x=-0.21
 		cam.position=Vector3(0,39,0)+cam.basis.z*400
 		return
+	landscape=Terrain.new()
+	add_child(landscape)
+	landscape.build()
 	stage=true
-	random.seed=291
-	terrain()
-	flush()
-	stage=false
-
-func terrain():
-	push("b",Vector3(800,-108,800),Vector3(4200,100,4200),"152f54")
-	push("b",Vector3(800,-47,800),Vector3(1650,81,1650),"424473")
-	push("b",Vector3(800,-6,800),Vector3(1600,12,1600),"674e72")
-	for i in 520:
-		var p=Vector2(random.randf_range(0,1600),random.randf_range(0,1600))
-		var size=random.randf_range(3,18)
-		push("d",at(p,0.12),Vector3(size*1.65,0.2,size),"5b486c" if i%3 else "73587d")
-	for i in 4:
-		local_frame=pivot(Vector3(800,0,800),Vector3(0,i*PI/2,0))
-		for j in 24:
-			var x=-782+j*68
-			push("b",Vector3(x,5,-818),Vector3(66,32,44),"556593")
-			if j%3==0:
-				push("b",Vector3(x,9,-817),Vector3(46,34,35),"75b8c8")
-			for k in 3:
-				push("c",Vector3(x+random.randf_range(-34,34),-19,-875-random.randf_range(0,55)),Vector3(50,random.randf_range(70,172),50),["386a92","2a908e","36558c"][k],Vector3(0,0,random.randf_range(-.38,.38)))
-	local_frame=Transform3D.IDENTITY
-	for w in B.WALLS:
-		var nx=maxi(1,roundi(w.size.x/74))
-		var nz=maxi(1,roundi(w.size.y/74))
-		var x=w.size.x/nx
-		var z=w.size.y/nz
-		push("b",at(w.get_center()+Vector2(9,13),0.7),Vector3(w.size.x+12,1,w.size.y+10),"44385b")
-		for i in nx:
-			for j in nz:
-				var Vector3=at(w.position+Vector2((i+.5)*x,(j+.5)*z))
-				push("b",Vector3+Vector3(0,20,0),Vector3(x-1,42,z-1),"646597")
-				push("b",Vector3+Vector3(0,43,0),Vector3(x-2,17,z-2),"bcbce0")
-				push("b",Vector3+Vector3(0,51,0),Vector3(x-11,4,z-11),"999ed1")
-				if (i+j)%3==0:
-					for side in [-1,1]:
-						push("b",Vector3+Vector3(8*side,54,0),Vector3(7,2,24),"686da5",Vector3(0,side*.7,0))
-	for g in B.GRASS:
-		push("b",at(g.get_center(),1),Vector3(g.size.x,2,g.size.y),"155963")
-		for i in range(6,int(g.size.x),14):
-			for j in range(6,int(g.size.y),14):
-				var Vector3=g.position+Vector2(i+random.randf_range(-4,4),j+random.randf_range(-4,4))
-				var ht=random.randf_range(24,39)
-				push("g",at(Vector3,ht/2),Vector3(28,ht,29),["23ceac","25bcab","4ee0b4","34d8c3"][random.randi()%4],Vector3(.21,random.randf_range(0,6.28),.25))
 	for i in 6:
 		var p=B.SPAWN[i]
 		ring(p,52,"ff7d8a" if i%2 else "59c6ff")
-		ring(p,42,"b6bbdc")
-	for i in 12:
-		var angle=i*TAU/12
-		push("b",at(B.SIZE/2+Vector2.RIGHT.rotated(angle)*115,0.65),Vector3(10,0.5,41),"8e769a",Vector3(0,-angle,0))
+		ring(p,42,"c2ccc7")
+	flush()
+	stage=false
 
 
 var fade=1.0
@@ -323,7 +281,7 @@ func sync(view):
 		if b.safe>0 or (b.shield>0 and b.hero!=4): push("s",at(p,37),Vector3.ONE*96,"93e5ff",Vector3.ZERO,.17)
 		if b.action==2 and phase>.28 and phase<.83:
 			attack_trace(b,p,actor_aim,phase)
-	lawn.set_shader_parameter("actors",actors)
+	landscape.set_actor_positions(actors)
 	for s in game.shots:
 		var h=game.players[s[2]].hero
 		var dir=s[1].normalized()
