@@ -10,10 +10,9 @@ const STONE=preload("res://terrain/stone.png")
 const SOIL=preload("res://terrain/forest_floor.png")
 const CANOPY=preload("res://terrain/canopy.png")
 const BARK=preload("res://terrain/bark.png")
-const BLADE=preload("res://terrain/grass_blade.png")
 const STONE_CAP=["c9cce4","c4c8da","cbd2e4","b9c1d8","d2cbdb"]
 const STONE_FACE=["b0bfd4","a8b9d0","c2c9db","a6b7cb","bcc6d8"]
-const GRASS_TINT=["65c09c","87c69a","71caa5","53ab92","8cc4a6","afca83"]
+const GRASS_TINT=["61b992","73c69f","78cbb2","54ae91","92c99f","a3c57e"]
 const CROWN_COLORS=["5d918d","6ca586","7ca487","5a9085","a0a777","629a9a","517d7c"]
 const FOREST_LEVEL=-27.
 const WORLD_CENTER=Vector3(800,0,800)
@@ -54,7 +53,6 @@ func build():
 	materials.shadow.shader=SHADOW_SHADER
 	lawn=ShaderMaterial.new()
 	lawn.shader=GRASS_SHADER
-	lawn.set_shader_parameter("blade_map",BLADE)
 	materials.grass=lawn
 	add_plane("soil",WORLD_CENTER+Vector3.UP*(FOREST_LEVEL-2.),Vector2.ONE*4600.,"63907d")
 	add_plane("soil",WORLD_CENTER+Vector3.UP*FOREST_LEVEL,Vector2.ONE*2450.,"aec0a1")
@@ -189,18 +187,20 @@ func build_wall(rect,index,outer=false):
 			add_part("stone","stone",point(p,height+.46),dark,"7e9890",yaw)
 
 func build_meadow(rect,index):
-	add_plane("meadow",point(rect.get_center(),.35),rect.size,"b3d7a0")
+	add_plane("meadow",point(rect.get_center(),.35),rect.size,"477b69")
 	for x in range(8,int(rect.size.x)-4,15):
 		for y in range(8,int(rect.size.y)-4,15):
 			var p=rect.position+Vector2(x+rng.randf_range(-3,3),y+rng.randf_range(-3,3))
 			var edge=minf(minf(p.x-rect.position.x,rect.end.x-p.x),minf(p.y-rect.position.y,rect.end.y-p.y))
-			var h=rng.randf_range(24.,42.)*lerpf(.66,1.,smoothstep(4.,28.,edge))
-			var width=rng.randf_range(17.,26.)
+			var h=rng.randf_range(25.,39.)*lerpf(.73,1.,smoothstep(4.,28.,edge))
+			var width=rng.randf_range(37.,45.)
 			var color=GRASS_TINT[rng.randi_range(0,GRASS_TINT.size()-1)]
-			add_part("grass","grass",point(p,.5),Vector3(width,h,width),color,rng.randf()*TAU)
-			if (x+3*y+index)%19==0:
-				var seed=p+Vector2.RIGHT.rotated(rng.randf()*TAU)*3.
-				add_part("crown","leaves",point(seed,6.),Vector3(7.,9.,8.),"b9ba7b")
+			var yaw=rng.randf_range(-.23,.23)
+			if (x+3*y+index)%19==0: yaw+=rng.randf_range(-.13,.13)
+			var row=(y-8)/15
+			var column=(x-8)/15
+			if row%2==0 and (column+row/2+index)%2==0:
+				add_part("grass","grass",point(p,.52),Vector3(width,h,width),color,yaw)
 
 func build_forest():
 	for i in [Rect2(-33,-36,1666,36),Rect2(-33,1600,1666,36),
@@ -259,35 +259,34 @@ func build_tree(p,scale,tall):
 func tuft_mesh():
 	var mesh=SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 6:
-		var angle=.57+i*2.39996
-		var dir=Vector3(cos(angle),0.,sin(angle))
-		var edge=Vector3(-dir.z,0.,dir.x)
-		var root=dir*(.06+.022*i)
-		var height=1.-float(i%4)*.11
-		var reach=.17+.046*i
-		var last_l=root-edge*.073
-		var last_r=root+edge*.073
-		for level in range(1,5):
-			var k=level/4.
-			var bend=root+dir*reach*k*k+Vector3.UP*height*k
-			var width=.151*pow(1.-k,.54)
-			var l=bend-edge*width
-			var r=bend+edge*width
-			var k0=(level-1.)/4.
-			blade_vertex(mesh,last_l,0.,k0)
-			blade_vertex(mesh,l,0.,k)
-			blade_vertex(mesh,last_r,1.,k0)
-			if level<4:
-				blade_vertex(mesh,last_r,1.,k0)
-				blade_vertex(mesh,l,0.,k)
-				blade_vertex(mesh,r,1.,k)
-			last_l=l
-			last_r=r
+	var profile=[.075,.146,.185,.202,.209,.198,.165,.126,0.]
+	for leaf in [-1,0,1]:
+		var height=1. if leaf==0 else (.7 if leaf<0 else .76)
+		var root=Vector3(leaf*.106,.015,.08*leaf)
+		if leaf==0: root.z=-.12
+		var tint=Color.WHITE if leaf==0 else Color("d9ecdf")
+		var last_l=root-Vector3.RIGHT*profile[0]
+		var last_r=root+Vector3.RIGHT*profile[0]
+		for row in range(1,profile.size()):
+			var v=float(row)/(profile.size()-1)
+			var center=root+Vector3(leaf*.38*v*v,height*v,-(.43 if leaf==0 else .31)*v*v)
+			var left=center-Vector3.RIGHT*profile[row]
+			var right=center+Vector3.RIGHT*profile[row]
+			var prev=float(row-1)/(profile.size()-1)
+			leaf_vertex(mesh,last_l,0.,prev,tint)
+			leaf_vertex(mesh,left,0.5 if row==profile.size()-1 else 0.,v,tint)
+			leaf_vertex(mesh,last_r,1.,prev,tint)
+			if row<profile.size()-1:
+				leaf_vertex(mesh,last_r,1.,prev,tint)
+				leaf_vertex(mesh,left,0.,v,tint)
+				leaf_vertex(mesh,right,1.,v,tint)
+			last_l=left
+			last_r=right
 	mesh.index()
 	return mesh.commit()
 
-func blade_vertex(mesh,p,u,v):
+func leaf_vertex(mesh,p,u,v,tint):
+	mesh.set_color(tint)
 	mesh.set_uv(Vector2(u,v))
 	mesh.add_vertex(p)
 

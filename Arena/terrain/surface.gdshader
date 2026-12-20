@@ -35,10 +35,10 @@ void fragment() {
 	vec3 surface = pigment * COLOR.rgb * brightness;
 	if (meadow) {
 		vec2 inset = min(UV, 1.0 - UV);
-		float irregular = 0.013 * sin(terrain_position.x * 0.22) * sin(terrain_position.z * 0.18);
+		float irregular = 0.009 * sin(terrain_position.x * 0.15) * sin(terrain_position.z * 0.12);
 		float border = smoothstep(0.003, 0.095, min(inset.x, inset.y) + irregular);
 		vec3 paving = texture(paving_map, terrain_position.xz / 470.0).rgb * vec3(0.983, 0.987, 0.975);
-		surface = mix(paving, surface, border);
+		surface = mix(paving, COLOR.rgb, border);
 	}
 	ALBEDO = surface * shade;
 }

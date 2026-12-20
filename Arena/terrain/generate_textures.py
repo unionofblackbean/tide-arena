@@ -113,19 +113,9 @@ def bark():
     save(color, "bark")
 
 
-def blades():
-    w, h = 32, 128
-    y, x = np.mgrid[0:h, 0:w]
-    tip = y/(h-1)
-    vein = np.clip((3.5-abs(x-w*.44))*.6,0,1)*10
-    face = np.clip((x/w-.58)*4,0,1)*15
-    save(tones(81*tip+vein-face,(123,146,123),(1.,1.08,.91)), "grass_blade")
-
-
 if __name__ == "__main__":
     paving()
     stone()
     soil()
     crowns()
     bark()
-    blades()
