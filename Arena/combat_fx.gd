@@ -189,3 +189,45 @@ func smoke(p,r,progress,t,color):
 		if progress<.62:
 			var spark=q+(q-p)*.22
 			push("c",at(spark,y*.78),Vector3(5,12,5),color,Vector3(.74,i,.2),fade*.86)
+
+# ── 命中与击败表现：battle 侧只记录坐标/伤害，这里把打击感画出来 ──
+# 比例校准：对局视角下 1 世界单位 ≈ 0.87 像素、角色高约 50，特效半径要 100+ 才压得住场面。
+func impact(p,size,progress,t,col,amount,heavy):
+	var k=1.-progress
+	var kk=k*k
+	var u=size*2.6
+	var r=u*(.5+.7*progress)
+	# 地面冲击：深色坑 + 橙色主环 + 内圈白环
+	disk(p,r*1.02,"33223f",2.6,.8*kk)
+	ring(p,r*1.3,"ff8a3c",9.,kk)
+	ring(p,r*.92,"fff6d0",4.,.95*kk)
+	# 命中核心：暖白闪光，只在最初半程存在
+	if progress<.5:
+		var f=1.-progress/.5
+		push("s",at(p,40.),Vector3.ONE*(u*.36*(.6+.4*f)),"fff0b8",Vector3.ZERO,.88*f)
+	# 放射碎片：六根金色棱柱向外抛
+	for i in 6:
+		var ang=i*TAU/6.+.31*p.x+progress*.22
+		var q=p+Vector2.RIGHT.rotated(ang)*(u*(.55+progress*1.25))
+		push("i",at(q,20.+progress*46.),Vector3(u*.13,u*(.5+.55*kk),u*.13),"ffd76a" if i%2 else "fff8dd",Vector3(.22,ang,0),.96*kk)
+	if heavy:
+		ring(p,r*1.75,col,10.,.9*kk)
+		ring(p,r*2.1,"fff3c0",4.,.75*kk)
+
+func kill_burst(p,r,progress,t,col,killer):
+	var k=1.-progress
+	var flare=sin(PI*minf(1.,progress*1.45))
+	# 地面：焦痕 + 暖白环 + 角色色环，三层叠出「这里死了一个人」。
+	disk(p,r*(.24+progress*.9),"2a1830",3.2,.85*k)
+	ring(p,r*(.55+progress*.95),"fff3c8",12.,k)
+	ring(p,r*(.34+progress*1.45),col,9.,.95*k)
+	# 光柱：上细下粗的锥体 + 亮芯，读作「灵魂被抽走」而不是一根白棍。
+	var h=40.+progress*320.
+	push("d",at(p,h*.5),Vector3(46.+16.*k,h,46.+16.*k),"3a2740",Vector3.ZERO,.55*k)
+	push("d",at(p,h*.5),Vector3(26.+12.*k,h,26.+12.*k),"fffbe8",Vector3.ZERO,.95*k)
+	# 碎片：粗棱柱向上飞散，比碎屑更容易看见。
+	for i in 10:
+		var ang=i*TAU/10.+t*.55
+		var q=p+Vector2.RIGHT.rotated(ang)*(28.+progress*r*1.1)
+		push("i",at(q,9.+progress*(80.+i*6.)),Vector3(18,50,18),"fffdf3" if i%2 else col,Vector3(progress*4.5,ang,0),k)
+	push("s",at(p,44.),Vector3.ONE*(34.*flare),"fff6cf",Vector3.ZERO,.5*flare)

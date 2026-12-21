@@ -69,6 +69,7 @@ func portrait(x,y,w):
 
 func _process(dt):
 	clock+=dt
+	feedback(dt)
 	showcase()
 	if mode in ["play","training"]:
 		for b in game.players:
@@ -179,10 +180,12 @@ func _draw():
 	if mode=="play":
 		arena(warming())
 		warm_overlay()
+		feedback_draw()
 		if board: scoreboard()
 		return
 	if mode=="training":
 		arena()
+		feedback_draw()
 		if board: scoreboard()
 		return
 	backdrop()
@@ -242,6 +245,71 @@ func ambience(a):
 
 func screen(p):
 	return CENTER+(p-camera())*SCALE_MAP
+
+# ── 战斗反馈层 ────────────────────────────────────────────
+# 伤害数字、击杀/阵亡横幅、白闪、受伤暗角、震屏与阵亡镜头统一在这里维护。
+# 数据来自 main 每帧比对生命值变化，所以离线与联机表现一致。
+var floats=[]
+var banner=[]
+var flash=0.0
+var hurt=0.0
+var shake=0.0
+var zoom=1.0
+var streak=0
+
+func add_float(pos,value,own=false):
+	if floats.size()>=26: return
+	floats.append([pos,maxi(1,roundi(value)),0.0,1 if own else 0])
+
+func pop_banner(text,sub,color,life=1.7):
+	banner.clear()
+	banner.append([text,sub,color,0.0,life])
+
+func zoom_pull():
+	return zoom
+
+func feedback(dt):
+	for j in range(floats.size()-1,-1,-1):
+		floats[j][2]+=dt
+		if floats[j][2]>1.05: floats.remove_at(j)
+	for j in range(banner.size()-1,-1,-1):
+		banner[j][3]+=dt
+		if banner[j][3]>=banner[j][4]: banner.remove_at(j)
+	flash=maxf(0.,flash-dt*3.2)
+	hurt=maxf(0.,hurt-dt*1.4)
+	shake=maxf(0.,shake-dt*44.)
+	var dead=mode=="play" and game.players.size()>me and game.players[me].dead>0
+	zoom=lerpf(zoom,1.17 if dead else 1.0,1.-exp(-dt*4.5))
+
+func vignette(c,strength):
+	# 逐层向内收的厚边带，叠出柔和但看得清的红色暗角（每层 16 像素，无缝隙）。
+	for i in 8:
+		var t=i/7.0
+		var a=strength*.36*(1.-t)*(1.-t)
+		if a<.005: continue
+		draw_rect(Rect2(i*16,i*16,1280-i*32,720-i*32),Color(c,a),false,16)
+
+func feedback_draw():
+	for f in floats:
+		var pos=screen(f[0])+Vector2(0,-118.-pow(f[2],.62)*42.)
+		if pos.x<-40 or pos.x>1320 or pos.y<-40 or pos.y>760: continue
+		var a=clampf(1.65-f[2]*1.5,0.,1.)
+		if a<.02: continue
+		var pop=1.+.36*maxf(0.,.09-f[2])/.09
+		var size=roundi((17+mini(15,roundi(f[1]/22.0)))*pop)
+		var c=Color(1,.42,.46,a) if f[3]==1 else (Color(1,.86,.36,a) if f[1]>=120 else Color(1,1,1,a))
+		outline(str(f[1]),pos,size,c)
+	if flash>.01: draw_rect(Rect2(0,0,1280,720),Color(1,.97,.9,.3*flash))
+	if hurt>.01: vignette(Color(1,.12,.2),minf(1.,hurt)*.62)
+	for b in banner:
+		var age=float(b[3])
+		var fade=clampf((float(b[4])-age)/.36,0.,1.)
+		var pop=1.0+.3*maxf(0.,.14-age)/.14
+		# 有副标题时盒子更高；只有主标题时收紧，避免留一大片空白。
+		var has_sub=String(b[1])!=""
+		box(340,128,600,112 if has_sub else 78,Color(INK,.7*fade),26)
+		txt(b[0],350,180 if has_sub else 186,roundi(46*pop),Color(b[2],fade),580)
+		if has_sub: txt(b[1],350,214,19,Color(.86,.92,1.,fade),580)
 
 func arena(quiet=false):
 	if quiet: return

@@ -322,6 +322,8 @@ func start_training():
 	visual.clear()
 	heard=[]
 	for seat in 6: heard.append([0,0,0])
+	seen_hp=[]
+	for seat in 6: seen_hp.append([0,0])
 	previous_kills=0
 	previous_energy=0
 	inputs[0]=[Vector2.ZERO,Vector2.ZERO,0]
@@ -433,6 +435,9 @@ func begin(i:int,ids:Array,warm:bool):
 	previous_kills=0
 	previous_energy=0
 	for seat in 6: heard.append([0,0,0])
+	seen_hp=[]
+	for seat in 6: seen_hp.append([0,0])
+	streak=0
 	visual.clear()
 	join_timeout=0
 	me=i
@@ -545,23 +550,71 @@ func _input(e):
 
 var previous_kills=0
 var previous_energy=0
+var seen_hp=[]
+
+func hero_label(h):
+	if h==10: return "壮壮妈"
+	if h==19 or h==21: return R.full_name(h)
+	return R.DATA[h][0]
+
+# 命中/击败反馈统一在这里判定：扣血比对既能覆盖护盾吸收，也能在联机时用快照差值还原。
 func play_events():
+	if seen_hp.size()<game.players.size():
+		seen_hp.clear()
+		for b in game.players: seen_hp.append([b.hp,b.shield])
+	var a=game.players[me]
+	var victims=[]
+	var me_died=false
+	var self_loss=0
 	for b in game.players:
 		var prev=heard[b.id]
+		var last=seen_hp[b.id]
+		var loss=(last[0]+last[1])-(b.hp+b.shield)
+		last[0]=b.hp
+		last[1]=b.shield
 		if prev[2]!=b.d:
-			if b.id==me: sound.say(b.hero,"death")
+			if b.id==me:
+				sound.say(b.hero,"death")
+				me_died=true
 			sound.play(b.hero,"death")
 			prev[2]=b.d
+			victims.append(b)
 		if b.dead!=0: continue
-		var pan=(b.p.x-game.players[me].p.x)/590.0
+		var pan=(b.p.x-a.p.x)/590.0
 		if prev[0]!=b.seq and b.action>=2 and b.time<0.15:
 			if b.id==me: sound.say(b.hero,["a","e","q"][b.action-2])
 			sound.play(b.hero,["a","e","q"][b.action-2],pan)
-		if prev[1]!=b.hitseq and b.hit>0: sound.play(b.hero,"hit",pan)
+		if loss>0:
+			# 按伤害量切换到重击音，比只看 hitseq 更能体现「这一下很疼」。
+			sound.play(b.hero,"heavy" if loss>=120 else "hit",pan)
+			if b.id==me:
+				self_loss=maxi(self_loss,roundi(loss))
+				if loss>=40 and mode!="training": add_float(b.p,loss,true)
+			elif mode!="training" and game.visible(a,b):
+				add_float(b.p,loss,false)
+				if loss>=90: shake=maxf(shake,clampf(loss/26.0,2.0,9.0))
 		prev[0]=b.seq
 		prev[1]=b.hitseq
-	var a=game.players[me]
-	if a.k>previous_kills: sound.say(a.hero,"kill")
+	if self_loss>=100:
+		sound.play(a.hero,"hurt")
+		hurt=maxf(hurt,clampf(self_loss/260.0,.3,.95))
+		shake=maxf(shake,clampf(self_loss/18.0,3.0,12.0))
+	if a.k>previous_kills:
+		sound.say(a.hero,"kill")
+		sound.play(a.hero,"kill")
+		if mode!="training":
+			streak+=1
+			var tag="击杀" if streak<2 else ("双杀" if streak==2 else ("三杀" if streak==3 else "横扫 ×%d"%streak))
+			pop_banner(tag,hero_label(victims[0].hero) if not victims.is_empty() else "",GOLD,1.8)
+			flash=maxf(flash,.6)
+			shake=maxf(shake,10.)
+	if me_died and mode!="training":
+		streak=0
+		# 复活倒计时面板本身已经报秒数，这里只留一个够狠的「阵亡」，不重复信息。
+		pop_banner("阵亡","",Color("ff5a63"),1.6)
+		flash=maxf(flash,.7)
+		hurt=1.0
+		shake=maxf(shake,16.)
 	if a.energy>=100 and previous_energy<100: sound.say(a.hero,"ready")
 	previous_energy=a.energy
 	previous_kills=a.k

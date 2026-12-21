@@ -30,6 +30,7 @@ Thumbs.db
 !/QA/art_build.py
 !/QA/sound_design.py
 !/QA/duo_audio.py
+!/QA/feedback_shots.gd
 /Characters/*
 !/Characters/ref/
 !/Characters/review/

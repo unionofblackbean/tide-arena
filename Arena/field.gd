@@ -185,8 +185,12 @@ func sync(view):
 	var t=view.clock
 	var me=view.me
 	var a=game.players[me]
-	cam.size=(1280/1.12)*view.warm_zoom()
+	cam.size=(1280/1.12)*view.warm_zoom()*view.zoom_pull()
 	cam.position=at(view.camera())+cam.basis.z*2100
+	# 打击震屏：直接偏移相机基向量，按 view.shake 衰减，不需要额外节点。
+	if view.shake>0.02:
+		var amp=minf(view.shake,24.)
+		cam.position+=cam.basis.x*(sin(t*96.)*amp)+cam.basis.y*(cos(t*73.)*amp*.72)
 	var actors=PackedVector2Array()
 	for b in game.players:
 		var seen=b.dead==0 and game.visible(a,b)
@@ -447,6 +451,10 @@ func sync(view):
 					var fa=progress*3.+k*TAU/4.
 					var fq=fc+Vector2.RIGHT.rotated(fa)*(24.+progress*38.)
 					push("c",at(fq,14.+12.*sin(PI*progress)),Vector3(11,9,11),"ffe08a",Vector3(0,fa,0),.8*(1.-progress*.6))
+			elif f[5]=="impact":
+				impact(f[0],float(f[2]),progress,t,c,float(f[6]),int(f[7])>0)
+			elif f[5]=="kill":
+				kill_burst(f[0],float(f[2]),progress,t,c,int(f[6]))
 			elif f[5]=="fangs":
 				var lift=sin(PI*progress)
 				var p=f[0]

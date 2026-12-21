@@ -1,9 +1,9 @@
 extends Node
 ## Pre-rendered, bounded polyphony. One instance lives across all rounds.
-const EVENTS = ["a", "e", "q", "step", "hit", "death", "spawn"]
-const DB = {"step":-20, "a":-9, "e":-7, "q":-5, "hit":-9, "death":-6, "spawn":-8, "ui":-8, "win":-4}
-const PRIORITY = {"step":0, "a":1, "e":2, "q":3, "hit":1, "death":3, "spawn":2, "ui":3, "win":4}
-const MIN_INTERVAL = {"step":108, "a":43, "e":70, "q":90, "hit":74, "death":130, "spawn":150, "ui":45, "win":1000}
+const EVENTS = ["a", "e", "q", "step", "hit", "heavy", "kill", "hurt", "death", "spawn"]
+const DB = {"step":-20, "a":-9, "e":-7, "q":-5, "hit":-9, "heavy":-6, "kill":-4, "hurt":-8, "death":-6, "spawn":-8, "ui":-8, "win":-4}
+const PRIORITY = {"step":0, "a":1, "e":2, "q":3, "hit":1, "heavy":2, "kill":4, "hurt":2, "death":3, "spawn":2, "ui":3, "win":4}
+const MIN_INTERVAL = {"step":108, "a":43, "e":70, "q":90, "hit":74, "heavy":95, "kill":420, "hurt":220, "death":130, "spawn":150, "ui":45, "win":1000}
 const VOICES = 14
 const MUSIC_BUS = &"ArenaMusic"
 const SFX_BUS = &"ArenaEffects"
@@ -131,7 +131,7 @@ func play(hero: int, event: String, pan: float = 0.0) -> void:
 	pick.position = center + Vector2.RIGHT * side * center.x * .8
 	pick.stream = bank[index]
 	pick.volume_db = float(DB[event]) - 4.5*absf(side) + _rng.randf_range(-.6,.6)
-	pick.pitch_scale = _rng.randf_range(.91,1.09) if event in ["step","hit","a"] else 1.0
+	pick.pitch_scale = _rng.randf_range(.91,1.09) if event in ["step","hit","a","heavy"] else 1.0
 	pick.play()
 
 func silence():

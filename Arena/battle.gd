@@ -129,6 +129,7 @@ func damage(a,b,n,kind="a"):
 		contrib[b.id][a.id]=elapsed
 	b.hit=0.13
 	b.hitseq+=1
+	if dealt>0 and kind!="dot": hit_fx(a,b,dealt)
 	if kind!="reflect":
 		if a.hero<8: kit_hit(a,b,dealt,kind)
 		elif a.hero==8 and kind=="a": a.cd[2]=maxf(0,a.cd[2]-2)
@@ -151,6 +152,14 @@ func damage(a,b,n,kind="a"):
 			b.cd[0]=0
 		else: eliminate(a,b)
 	return dealt
+
+# 命中反馈：按实际扣除的生命值生成打击特效，客户端从 effects 直接读取，不新增同步字段。
+# 重击（≥120）额外带一圈冲击波与地面压痕，让技能命中一眼可辨。
+func hit_fx(a,b,n):
+	if n<=0 or effects.size()>=40: return
+	var heavy=n>=120
+	var life=0.34 if heavy else 0.2
+	effects.append([b.p,life,clampf(9.0+sqrt(n)*1.7,10.0,46.0),a.hero,life,"impact",roundi(n),1 if heavy else 0])
 
 func dream_gain(a,v):
 	a.energy+=v
@@ -186,6 +195,8 @@ func eliminate(a,b):
 		a.k+=1
 		if a.hero<8: kit_kill(a,b)
 	fx(b.p,105,b.hero,0.5)
+	# 击败反馈：在阵亡点炸开光柱与碎片，客户端据此播放大范围表现。
+	if effects.size()<46: effects.append([b.p,0.95,150.0,b.hero,0.95,"kill",a.hero])
 	for o in objects:
 		if o.id==b.id and o.type!="burn": o.ttl=0
 
