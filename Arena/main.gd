@@ -19,6 +19,8 @@ var server_field=null
 var sound=preload("res://sound.gd").new()
 var audio_state=0
 var heard=[]
+# 场地事件（拾取/弹射/落地/踩泥）按特效序号播报，同一件事只响一次。
+var seen_cues={}
 var step_time=0.0
 var join_timeout=0.0
 var inputs=[]
@@ -703,6 +705,7 @@ func begin(i:int,ids:Array,warm:bool):
 	for seat in 6: heard.append([0,0,0])
 	seen_hp=[]
 	for seat in 6: seen_hp.append([0,0])
+	seen_cues.clear()
 	streak=0
 	visual.clear()
 	join_timeout=0
@@ -847,6 +850,7 @@ func play_events():
 	if seen_hp.size()<game.players.size():
 		seen_hp.clear()
 		for b in game.players: seen_hp.append([b.hp,b.shield])
+	venue_cues()
 	var a=game.players[me]
 	var victims=[]
 	var me_died=false
@@ -887,6 +891,8 @@ func play_events():
 			elif mode!="training" and game.visible(a,b):
 				add_float(b.p,loss,false)
 				if loss>=90: shake=maxf(shake,clampf(loss/26.0,2.0,9.0))
+				# 重击补一层极短的整屏闪白，和震屏同拍，但不糊住画面。
+				if loss>=140: flash=maxf(flash,.22)
 		prev[0]=b.seq
 		prev[1]=b.hitseq
 	if self_loss>=100:
@@ -919,6 +925,34 @@ func play_events():
 	elif a.moving and step_time<=clock:
 		sound.play(a.hero,"step")
 		step_time=clock+0.245
+
+# 场地事件播报：拾取血包/护甲、踩跳板、落地、陷入泥沼，每种都有独立短音。
+# 服务端给每条事件一个递增序号，这里按序号去重，保证一次事件只响一次。
+func venue_cues():
+	var a=game.players[me]
+	for f in game.effects:
+		if f.size()<7 or not (f[5] is String): continue
+		var kind=f[5]
+		if not kind in ["heal","armor","pad","land","mud"]: continue
+		var serial=int(f[6])
+		if seen_cues.has(serial): continue
+		seen_cues[serial]=true
+		if seen_cues.size()>128: seen_cues.clear()
+		var pos=f[0]
+		if pos.distance_to(a.p)>900.0: continue
+		var pan=clampf((pos.x-a.p.x)/590.0,-1.0,1.0)
+		match kind:
+			"heal","armor":
+				sound.play(0,"item",pan)
+				if int(f[3])==me and mode!="training" and float(f[7])>0.0:
+					add_float(pos,float(f[7]),true)
+			"pad":
+				sound.play(0,"pad",pan)
+			"land":
+				sound.play(0,"pad",pan)
+				if pos.distance_to(a.p)<260.0: shake=maxf(shake,4.0)
+			"mud":
+				sound.play(0,"mud",pan)
 
 func _physics_process(dt):
 	if join_timeout>0:

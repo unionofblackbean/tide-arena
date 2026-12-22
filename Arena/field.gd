@@ -191,6 +191,13 @@ func sync(view):
 	if view.shake>0.02:
 		var amp=minf(view.shake,24.)
 		cam.position+=cam.basis.x*(sin(t*96.)*amp)+cam.basis.y*(cos(t*73.)*amp*.72)
+	# 场地机关画在最底层：减速泥沼 + 跳板，位置与服务端共用同一份常量。
+	for z in B.SLOW_ZONES: mud_field(z.p,z.r,t)
+	for pad in B.JUMPS:
+		var hot=0.0
+		for b in game.players:
+			if b.dead==0 and b.p.distance_squared_to(pad.p)<B.JUMP_R*B.JUMP_R*1.6: hot=1.0
+		jump_field(pad.p,pad.p.direction_to(pad.to),t,hot)
 	var actors=PackedVector2Array()
 	for b in game.players:
 		var seen=b.dead==0 and game.visible(a,b)
@@ -209,6 +216,14 @@ func sync(view):
 		if alt>4.0: ring(p,27.+18.*(1.-clampf(alt/150.,0.,1.)),"e8d7ff",2,.40)
 		disk(p,36,c,3,.44)
 		ring(p,37,c,4)
+		# 踩在减速泥沼里：脚下持续冒泥泡，一眼能看出「这里走得慢」。
+		if game.mud_at(b.p)!=null:
+			ring(p,30.,"8f7a55",2.6,.24+.1*sin(t*3.4))
+			for k in 3:
+				var ma=t*1.4+k*TAU/3.
+				var mq=p+Vector2.RIGHT.rotated(ma)*22.
+				var mb=.5+.5*sin(t*3.+k*2.1)
+				push("s",at(mq,8.+mb*7.),Vector3(9.+mb*5.,7.+mb*6.,9.+mb*5.),"6b5847",Vector3(0,ma,0),.55)
 		var puppet_t=float(b.get("puppet",0.0))
 		if puppet_t>0.0:
 			ring(p,45,"c56dff",4,.55+.2*sin(t*9.))
@@ -356,6 +371,9 @@ func sync(view):
 		for j in 3: push("s",Vector3(0,0,-11-j*7),Vector3(11-j*3,10-j*3,18),c,Vector3.ZERO,.75-j*.18)
 		local_frame=Transform3D.IDENTITY
 	for o in game.objects:
+		if o.type in ["hp","armor"]:
+			item_pickup(o.p,o.type,float(o.get("fraction",0.0)),float(o.get("life",0.0))/100.0,t)
+			continue
 		if o.type in ["void","burn","blood"] and not game.visible(a,game.players[o.id]): continue
 		var h=game.players[o.id].hero
 		var c=R.TINT[h]
@@ -453,6 +471,16 @@ func sync(view):
 					push("c",at(fq,14.+12.*sin(PI*progress)),Vector3(11,9,11),"ffe08a",Vector3(0,fa,0),.8*(1.-progress*.6))
 			elif f[5]=="impact":
 				impact(f[0],float(f[2]),progress,t,c,float(f[6]),int(f[7])>0)
+			elif f[5]=="cast":
+				cast_flare(f[0],float(f[2]),progress,t,c,int(f[6]))
+			elif f[5]=="heal" or f[5]=="armor":
+				pickup_fx(f[0],progress,t,f[5]=="heal")
+			elif f[5]=="pad":
+				pad_burst(f[0],progress,t)
+			elif f[5]=="land":
+				land_puff(f[0],progress,t)
+			elif f[5]=="mud":
+				mud_splash(f[0],54.,progress,t)
 			elif f[5]=="kill":
 				kill_burst(f[0],float(f[2]),progress,t,c,int(f[6]))
 			elif f[5]=="fangs":
@@ -477,11 +505,42 @@ func sync(view):
 			else:
 				stroke3(at(f[0],32.),at(f[5],32.),11.,c)
 		else:
-			var r=maxf(5.,f[2]*progress)
-			ring(f[0],r,c,6,clampf(1.-progress,.07,.96))
-			for j in 6:
-				push("c",at(f[0]+Vector2.RIGHT.rotated(j*TAU/6.)*r,11+20*sin(PI*progress)),Vector3(9,19,9),c,Vector3(.4,j,0))
+			pulse_fx(f[0],float(f[2]),progress,t,c)
+	# 单机/房主本机：道具直接读 battle.items；联机客户端从 scenery 里读（id 为 -1）。
+	for it in game.items:
+		item_pickup(it.p,it.kind,it.age,it.ttl,t)
 	flush()
+
+# 血包/护甲在地面上的样子：全息底座 + 光柱 + 悬浮图标，快消失时闪烁提醒。
+func item_pickup(p,kind,age,ttl,t):
+	var heal=kind=="hp"
+	var main="5ef2a0" if heal else "6fc4ff"
+	var pale="dcffef" if heal else "dcf1ff"
+	var blink=1.0 if ttl>3.0 else (.35+.65*absf(sin(t*11.)))
+	var spawn=clampf(age/0.45,0.0,1.0)
+	var bob=sin(t*3.2)*4.0
+	disk(p,B.ITEM_R*1.2,"08110e" if heal else "081018",2.8,.62*blink)
+	disk(p,B.ITEM_R*.86,("123a29" if heal else "10304a"),2.2,.6*blink)
+	ring(p,B.ITEM_R,"4dffb0" if heal else "5cc8ff",6.,.8*blink)
+	ring(p,B.ITEM_R*(.55+.45*spawn),"fffdf2",3.,.6*blink)
+	# 光柱：从地面托起图标，远处也能看见这里有东西。
+	push("d",at(p,34.+bob),Vector3(28,74,28),main,Vector3.ZERO,.3*blink)
+	push("d",at(p,30.+bob),Vector3(11,66,11),pale,Vector3.ZERO,.62*blink)
+	var y=52.+bob+12.*(1.-spawn)
+	if heal:
+		# 十字药囊：两层棱柱拼出来的红十字，放大到一眼可读。
+		push("s",at(p,y),Vector3(30,38,30),"f4fff8",Vector3(0,t*1.4,0),.95*blink)
+		push("x",at(p,y),Vector3(38,11,11),"ff5f7a",Vector3(0,t*1.4,0),.98*blink)
+		push("x",at(p,y),Vector3(11,38,11),"ff5f7a",Vector3(0,t*1.4,0),.98*blink)
+	else:
+		# 护盾：立起来的盾牌 + 中央棱面高光。
+		push("b",at(p,y),Vector3(34,40,12),main,Vector3(0,t*1.1,0),.95*blink)
+		push("b",at(p,y-4.),Vector3(23,24,6),"e9fbff",Vector3(0,t*1.1,0),.92*blink)
+		push("x",at(p,y+20.),Vector3(20,9,15),main,Vector3(.35,t*1.1,0),.95*blink)
+	for i in 4:
+		var a=t*1.7+i*TAU/4.
+		var q=p+Vector2.RIGHT.rotated(a)*(B.ITEM_R*.78)
+		push("i",at(q,20.+8.*sin(t*3.+i)),Vector3(7,20,7),pale,Vector3(0,a,0),.8*blink)
 
 func attack_trace(b,p,aim,phase):
 	var fade=(1.-smoothstep(.55,.83,phase))*.83

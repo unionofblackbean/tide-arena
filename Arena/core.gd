@@ -19,6 +19,28 @@ const GRASS=[
 	Rect2(110,485,166,260),Rect2(1324,485,166,260),
 	Rect2(110,855,166,260),Rect2(1324,855,166,260),
 	Rect2(386,715,234,170),Rect2(980,715,234,170)]
+# ── 场地机关：减速泥沼与弹射跳板 ──
+# 位置写死成常量，房主模拟与客户端渲染读同一份数据，联机时不需要同步。
+# 泥沼横在中路，谁想直接穿中路就得付出移速；跳板把踩上去的人抛到对面，可以越墙。
+const SLOW_ZONES=[
+	{"p":Vector2(800,800),"r":118.0},
+	{"p":Vector2(586,800),"r":64.0},
+	{"p":Vector2(1014,800),"r":64.0}]
+const MUD_MULT=0.62
+const JUMPS=[
+	{"p":Vector2(800,330),"to":Vector2(800,1080)},
+	{"p":Vector2(800,1300),"to":Vector2(800,500)},
+	{"p":Vector2(400,700),"to":Vector2(1200,700)},
+	{"p":Vector2(1200,900),"to":Vector2(400,900)}]
+const JUMP_R=54.0
+const JUMP_COOL=1.6
+# 血包/护甲的刷新点：四个角 + 上下中路，避开墙体和机关。
+const ITEM_SPOTS=[Vector2(400,400),Vector2(1200,400),Vector2(400,1200),Vector2(1200,1200),Vector2(800,470),Vector2(800,1130)]
+const ITEM_R=32.0
+const ITEM_LIFE=26.0
+const ITEM_HEAL=0.3
+const ITEM_ARMOR=0.22
+const ITEM_ARMOR_CAP=0.45
 # Alternating slots put the first two connected humans on opposing sides.
 static func allied(i,j):
 	return (i&1)==(j&1)
@@ -41,6 +63,18 @@ func in_grass(pos):
 		if g.has_point(pos): return true
 	return false
 
+# 落在泥沼里返回泥沼中心，否则返回 null，用来画脚下的泥浆。
+func mud_at(pos):
+	for z in SLOW_ZONES:
+		if pos.distance_squared_to(z.p)<=z.r*z.r: return z.p
+	return null
+
+# 踩中的跳板索引，没踩到返回 -1。
+func pad_at(pos):
+	for i in JUMPS.size():
+		if pos.distance_squared_to(JUMPS[i].p)<=JUMP_R*JUMP_R: return i
+	return -1
+
 var left := LENGTH
 var players = []
 var shots = []
@@ -56,7 +90,7 @@ func dict_player(i,h=0):
 		"pose":0,"windup":0.0,"cast_aim":Vector2.DOWN,"roll":0.0,"freeze":0.0,"charge":0.0,"charge_len":0.0,"stealth":false,
 		"shield":0.0,"slow":0.0,"dodge":0.0,"stun":0.0,"blind":0.0,"ult":0.0,"weaken":0.0,"hold":false,
 		"moving":false,"move_dir":Vector2.ZERO,"charges":0,"extra":{},"info":"","action":0,"time":1.0,"seq":0,"hitseq":0,"ghost":0.0,
-		"k":0,"d":0,"a":0,"damage":0,"bot":true,"walk":0.0,"mist":0.0,"bug":0.0,"lag":0.0,"buff":0.0,"form":0,"distance":-1.0,"paving":0.0,"drag":0.0,"locked":0.0,"lock_id":-1,"rooted":0.0,"alt":0.0,"puppet":0.0,"puppet_by":-1,"flat":0.0}
+		"k":0,"d":0,"a":0,"damage":0,"bot":true,"walk":0.0,"mist":0.0,"bug":0.0,"lag":0.0,"buff":0.0,"form":0,"distance":-1.0,"paving":0.0,"drag":0.0,"locked":0.0,"lock_id":-1,"rooted":0.0,"alt":0.0,"puppet":0.0,"puppet_by":-1,"flat":0.0,"mud":1.0}
 
 func clear_line(a,b):
 	for w in WALLS:

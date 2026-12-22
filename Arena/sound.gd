@@ -1,9 +1,9 @@
 extends Node
 ## Pre-rendered, bounded polyphony. One instance lives across all rounds.
 const EVENTS = ["a", "e", "q", "step", "hit", "heavy", "kill", "hurt", "death", "spawn"]
-const DB = {"step":-20, "a":-9, "e":-7, "q":-5, "hit":-9, "heavy":-6, "kill":-4, "hurt":-8, "death":-6, "spawn":-8, "ui":-8, "win":-4}
-const PRIORITY = {"step":0, "a":1, "e":2, "q":3, "hit":1, "heavy":2, "kill":4, "hurt":2, "death":3, "spawn":2, "ui":3, "win":4}
-const MIN_INTERVAL = {"step":108, "a":43, "e":70, "q":90, "hit":74, "heavy":95, "kill":420, "hurt":220, "death":130, "spawn":150, "ui":45, "win":1000}
+const DB = {"step":-20, "a":-9, "e":-7, "q":-5, "hit":-9, "heavy":-6, "kill":-4, "hurt":-8, "death":-6, "spawn":-8, "ui":-8, "win":-4, "item":-7, "pad":-8, "mud":-13}
+const PRIORITY = {"step":0, "a":1, "e":2, "q":3, "hit":1, "heavy":2, "kill":4, "hurt":2, "death":3, "spawn":2, "ui":3, "win":4, "item":2, "pad":2, "mud":0}
+const MIN_INTERVAL = {"step":108, "a":43, "e":70, "q":90, "hit":74, "heavy":95, "kill":420, "hurt":220, "death":130, "spawn":150, "ui":45, "win":1000, "item":140, "pad":120, "mud":260}
 const VOICES = 14
 const MUSIC_BUS = &"ArenaMusic"
 const SFX_BUS = &"ArenaEffects"
@@ -57,7 +57,7 @@ func _ready() -> void:
 			if not ResourceLoader.exists(path): path="res://audio/16_%s.wav" % event
 			samples.append(load(path))
 		_clips[event] = samples
-	for event in ["win", "ui"]:
+	for event in ["win", "ui", "item", "pad", "mud"]:
 		_clips[event] = [load("res://audio/%s.wav" % event)]
 	for name_ in ["menu", "play", "end"]:
 		var track := load("res://audio/%s.ogg" % name_) as AudioStreamOggVorbis

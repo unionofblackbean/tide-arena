@@ -57,17 +57,21 @@ Invoke-TideGodot import @('--import')
 Invoke-TideGodot checks @('--script','checks.gd','--quit-after','20000') 'PASS '
 Invoke-TideGodot duo @('--script','../QA/duo_checks.gd','--quit-after','30000') 'PASS 12 waves'
 Invoke-TideGodot v019 @('--script','../QA/v019_checks.gd','--quit-after','30000') 'v019 CHECKS 38 FAILS 0'
+Invoke-TideGodot venue @('--script','../QA/venue_checks.gd','--quit-after','20000') 'venue CHECKS 10 FAILS 0'
 Invoke-TideGodot windows @('--export-release','Windows',"$dir/TideArena.exe")
 Invoke-TideGodot android @('--export-debug','Android',"$dir/TideArena.apk")
-$assets=@('TideArena.exe','TideArena.apk','TideArena-Models.zip')
+$assets=@('TideArena.exe','TideArena.apk','TideArena-Models.zip','TideArena-Server.zip')
 $models="$dir/source/Characters"
 foreach($item in Get-ChildItem "$game/actors" -Filter *.glb){
     if ((Get-FileHash $item.FullName).Hash -ne (Get-FileHash "$models/export/$($item.Name)").Hash){throw "GLB mismatch $item"}
 }
 Compress-Archive -Path "$models/gallery.html","$models/ref","$models/review","$models/export" -DestinationPath "$dir/TideArena-Models.zip"
+if (!(Test-Path "$dir/source/Server/lobby_server.py")){throw 'Server package missing from source snapshot'}
+Compress-Archive -Path "$dir/source/Server/*" -DestinationPath "$dir/TideArena-Server.zip"
 $hashes=foreach($name in $assets){
     $file=Get-Item "$dir/$name"
-    if($file.Length -lt 1000000){throw "Incomplete artifact $name"}
+    # 服务端包本身只有几 KB，其余产物都要有完整体积。
+    if ($name -ne 'TideArena-Server.zip' -and $file.Length -lt 1000000){throw "Incomplete artifact $name"}
     "$((Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower())  $name"
 }
 Set-Content "$dir/SHA256SUMS.txt" $hashes -Encoding ascii
@@ -77,13 +81,14 @@ if ((git rev-parse HEAD) -ne $sha){throw 'HEAD changed during build'}
 if ($Version -notin $tags){git tag $Version $sha}
 git push --atomic -u origin main "refs/tags/$Version"
 $notes=@"
-22 名可选角色，支持局域网 3v3 与机器人补位。新增 21 号「黑心腐竹脏小豆」：平 A 画饼、E 傀儡鞭（15 秒冷却，命中目标成为 10 秒傀儡）、Q 大运冲撞（概率击飞或压扁）。奶龙与 17–21 号按选人卡重建，可在图鉴查看原画与 3D 模型对照。
+22 名可选角色，支持局域网 3v3 与机器人补位。本版加入场地机制：中路减速泥沼、四个弹射跳板、每 11.5 秒刷新一对血包与护甲；技能起手与命中特效整体加强（符文环、光柱、裂地纹、重击速度线），并新增拾取/弹射/踩泥三种音效。房间支持红蓝分队与换队伍，服务端附 TideArena-Server.zip。
 
 $(git log -1 --format=%s)
 
 - Windows x64 下载 TideArena.exe。
 - Android ARM64 下载 TideArena.apk，使用调试签名，尚未经过真机验证。
 - TideArena-Models.zip 含 22 份角色 GLB、对照图和离线图鉴，解压后打开 gallery.html。
+- TideArena-Server.zip 是对局服务端（房间大厅 + systemd + nginx 模板 + 部署脚本），域名请自行填在 deploy.env 里，仓库与安装包内不含域名。
 - 联机玩家请使用同一版本。SHA256SUMS.txt 提供文件校验值。
 "@
 if (!$existing){gh release create $Version --repo $repo --verify-tag --draft --title "潮汐乱斗 $Version" --notes $notes}

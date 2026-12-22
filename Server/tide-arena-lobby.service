@@ -1,0 +1,26 @@
+[Unit]
+Description=Tide Arena lobby (rooms -> dedicated Godot servers)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tide
+WorkingDirectory=/opt/tide-arena
+Environment=GAME_BIN=/opt/tide-arena/tide-arena.x86_64
+Environment=GAME_DIR=/opt/tide-arena
+Environment=ROOM_PORT_BASE=27700
+Environment=ROOM_MAX=24
+Environment=ROOM_IDLE=900
+Environment=ROOM_AUTO=6
+Environment=BIND=127.0.0.1
+Environment=LISTEN_PORT=8080
+Environment=ROOM_LOG_DIR=/tmp
+ExecStart=/usr/bin/python3 /opt/tide-arena/lobby_server.py
+Restart=always
+RestartSec=3
+KillMode=control-group
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

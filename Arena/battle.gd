@@ -20,12 +20,22 @@ const ASSIST_WINDOW=8.0
 var contrib=[{},{},{},{},{},{}]
 # 睡大觉的幽灵在真实死亡瞬间冻结贡献记录，避免游荡期间重新计时。
 var ghost_contrib={}
+# ── 场地道具：定时刷新的血包与护甲 ──
+# items 单独一份数组，随 snapshot 的 scenery 一起下发（id 固定 -1，客户端按类型分派绘制）。
+const ITEM_FIRST=9.0
+const ITEM_EVERY=11.5
+var items=[]
+var item_clock=ITEM_FIRST
+# 特效序号：拾取/弹射/踩泥这类一次性事件靠它去重，客户端每个序号只播一次音。
+var fx_serial=0
 
 func _init(ids=[0,1,2,3,4,5]):
 	for i in 6:
 		var a=dict_player(i,ids[i] if i<ids.size() else i)
 		players.append(a)
 		init_hero(a)
+	items.clear()
+	item_clock=ITEM_FIRST
 
 func init_hero(a):
 	if a.hero<8:
@@ -63,6 +73,9 @@ func snapshot(i):
 	for o in objects:
 		if o.type in ["void","burn","blood"] and roster[o.id].dead<0: continue
 		scenery.append([o.id,o.type,o.p,o.r,o.get("stage",1),o.get("hp",0),snappedf(o.age,.025),o.get("dir",Vector2.DOWN)])
+	# 血包/护甲：id 用 -1 标记，客户端看到负数就知道不是角色物件。
+	for it in items:
+		scenery.append([-1,it.kind,it.p,ITEM_R,1,int(it.ttl*100),snappedf(it.age,.025),Vector2.DOWN])
 	return [left,roster,shots,effects,scenery]
 
 func damage(a,b,n,kind="a"):
@@ -282,8 +295,21 @@ func tick(dt,inputs):
 				a.extra.erase("_flat")
 		else:
 			a.flat=0.0
+		# ── 跳板：踩上去的人按抛物线飞向落点，飞行途中不吃操作，但状态机照常推进 ──
+		var airborne=a.extra.has("_jump")
+		if airborne:
+			var j=a.extra._jump
+			var u=clampf((elapsed-float(j["t0"]))/float(j["dur"]),0.0,1.0)
+			a.p=j["from"].lerp(j["to"],u)
+			a.alt=sin(u*PI)*float(j["h"])
+			if u>=1.0:
+				a.extra.erase("_jump")
+				a.alt=0.0
+				a.stun=maxf(a.stun,0.10)
+				venue_effect(a.p,"land",a.id)
 		var cmd=bot_input(a) if a.bot else inputs[a.id]
 		if a.puppet>0.0: cmd=_puppet_input(a)
+		if airborne: cmd=[Vector2.ZERO,a.cast_aim,0]
 		a.mult=1.0
 		# 皮德斐艾尔的超频与麻痹移速修正；到期自动清除。
 		if int(a.extra.get("_oc",0))>0:
@@ -292,8 +318,15 @@ func tick(dt,inputs):
 		if int(a.extra.get("_para_n",0))>0:
 			if float(a.extra.get("_para",0.))>elapsed: a.mult*=maxf(0.15,1.-0.14*int(a.extra._para_n))
 			else: a.extra["_para_n"]=0
+		# 减速泥沼：中路踩进去移速打折，只影响位移，不改任何角色数值，也不动 mult（保留角色自身增益的含义）。
+		a.mud=1.0
+		if not airborne and mud_at(a.p)!=null:
+			a.mud=MUD_MULT
+			if float(a.extra.get("_mud_at",-9.0))<elapsed-1.5:
+				a.extra["_mud_at"]=elapsed
+				venue_effect(a.p,"mud",a.id)
 		a.hold=bool(cmd[2]&1)
-		a.moving=cmd[0].length_squared()>0.01 and a.stun<=0
+		a.moving=(cmd[0].length_squared()>0.01 or airborne) and a.stun<=0
 		a.move_dir=cmd[0].normalized() if a.moving and a.rooted<=0. else Vector2.ZERO
 		# 真实高度：科奇曼登机；被大运击飞的单位走抛物线，其余角色高度回到地面。
 		if a.extra.has("_fly"):
@@ -343,8 +376,9 @@ func tick(dt,inputs):
 		if a.rooted>0: a.moving=false
 		if a.drag>0 and a.slow<=0: a.mult*=.8
 		if a.moving and a.charge<=0.:
-			move_player(a,cmd[0].limit_length()*a.speed*a.mult*dt*(0.65 if a.slow>0 else 1.0))
+			move_player(a,cmd[0].limit_length()*a.speed*a.mult*a.mud*dt*(0.65 if a.slow>0 else 1.0))
 			a.walk+=dt*16
+		venue_trigger(a)
 		a.distance=cmd[1].length()*495 if cmd[1]!=Vector2.ZERO and not a.bot else -1.
 		if a.hero==KANA and a.buff>0: a.aim=a.extra.parry
 		elif cmd[1]!=Vector2.ZERO: a.aim=cmd[1].normalized()
@@ -368,6 +402,73 @@ func tick(dt,inputs):
 		if o.ttl<=0: objects.remove_at(j)
 	for j in range(shots.size()-1,-1,-1):
 		if advance(shots[j],dt): shots.remove_at(j)
+	venue_items(dt)
+
+# ── 场地机关与道具结算（房主权威，客户端只画） ──
+# 踩到跳板：把人按抛物线抛到对面落点，可以越墙，落地有短暂僵直。
+func venue_trigger(a):
+	if a.dead>0 or a.ghost>0 or a.extra.has("_jump"): return
+	var i=pad_at(a.p)
+	if i<0: return
+	if elapsed<float(a.extra.get("_pad",-9.0)): return
+	var pad=JUMPS[i]
+	var dist=pad.p.distance_to(pad.to)
+	a.extra["_pad"]=elapsed+JUMP_COOL
+	a.extra["_jump"]={"from":a.p,"to":pad.to,"t0":elapsed,"dur":clampf(.44+dist/1250.0,.5,1.08),"h":92.0+dist*.07}
+	a.stun=0.0
+	a.roll=0.0
+	a.rooted=0.0
+	venue_effect(a.p,"pad",a.id)
+
+# 血包/护甲：到点刷新、超时消失，站上去的人自动拾取。
+func venue_items(dt):
+	for j in range(items.size()-1,-1,-1):
+		var it=items[j]
+		it.age+=dt
+		it.ttl-=dt
+		var taken=false
+		for b in players:
+			if b.dead>0 or b.ghost>0 or b.alt>70.0: continue
+			if b.p.distance_squared_to(it.p)>ITEM_R*ITEM_R: continue
+			if it.kind=="hp":
+				if b.hp>=b.maxhp: continue
+				var gain=mini(b.maxhp-b.hp,roundi(b.maxhp*ITEM_HEAL))
+				b.hp+=gain
+				venue_effect(it.p,"heal",b.id,gain)
+			else:
+				var cap=roundi(b.maxhp*ITEM_ARMOR_CAP)
+				if b.shield>=cap: continue
+				b.shield=mini(cap,b.shield+roundi(b.maxhp*ITEM_ARMOR))
+				venue_effect(it.p,"armor",b.id)
+			taken=true
+			break
+		if taken or it.ttl<=0: items.remove_at(j)
+	item_clock-=dt
+	if item_clock<=0.0:
+		item_clock=ITEM_EVERY
+		spawn_items()
+
+func spawn_items():
+	if ITEM_SPOTS.is_empty(): return
+	var used=[]
+	for k in 2:
+		var pool=[]
+		for i in ITEM_SPOTS.size():
+			if i in used: continue
+			var busy=false
+			for it in items:
+				if it.p.distance_to(ITEM_SPOTS[i])<ITEM_R*1.8: busy=true
+			if not busy: pool.append(i)
+		if pool.is_empty(): break
+		var idx=pool[rng.randi_range(0,pool.size()-1)]
+		used.append(idx)
+		items.append({"kind":"hp" if k==0 else "armor","p":ITEM_SPOTS[idx],"ttl":ITEM_LIFE,"age":0.0})
+
+# 一次性表现事件：带序号的 effects 条目，客户端按序号去重播报，不会每帧重放。
+func venue_effect(pos,kind,id=0,amount=0):
+	fx_serial+=1
+	if effects.size()>=52: return
+	effects.append([pos,0.62,112,id,0.62,kind,fx_serial,amount])
 
 # Hold the facing and wind-up until the contact frame of these strikes.
 func _start_attack(a):
@@ -432,8 +533,16 @@ func cast(a,i):
 	a.action=i+2
 	a.time=0
 	a.seq+=1
-	if i>0 and a.hero not in [1,3,4,8,10,11,12,14]: fx(a.p,70+i*14,a.hero)
+	if i>0:
+		cast_flare(a,i)
+		if a.hero not in [1,3,4,8,10,11,12,14]: fx(a.p,70+i*14,a.hero)
 	return true
+
+# 技能起手表现：一圈旋转符文 + 上升光柱，客户端按技能档位放大。
+func cast_flare(a,i):
+	fx_serial+=1
+	if effects.size()>=52: return
+	effects.append([a.p,0.46,88.0+26.0*i,a.hero,0.46,"cast",i])
 
 func advance(s,dt):
 	var a=players[s[2]]

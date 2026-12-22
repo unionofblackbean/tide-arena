@@ -4,8 +4,8 @@
 /Build/
 /*.png
 /设计决策与试玩.md
-# 联机服务端与服务器地址只在本地/线上，不进仓库也不进发布包
-/Server/
+# 服务端随版本一起进仓库与发布包，但真实域名只留在本机 deploy.env 里
+/Server/deploy.env
 **/net_local.cfg
 **/.godot/
 **/.godot-qa/
@@ -34,6 +34,8 @@ Thumbs.db
 !/QA/sound_design.py
 !/QA/duo_audio.py
 !/QA/feedback_shots.gd
+!/QA/venue_checks.gd
+!/QA/venue_shots.gd
 /Characters/*
 !/Characters/ref/
 !/Characters/review/

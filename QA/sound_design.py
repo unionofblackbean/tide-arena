@@ -154,7 +154,8 @@ HEROES = [
 ]
 
 LENGTH = {'step': .145, 'hit': .24, 'heavy': .5, 'hurt': .42, 'a': .46, 'e': .84,
-          'q': 1.45, 'kill': .95, 'spawn': .62, 'death': .78, 'ui': .18, 'win': 1.78}
+          'q': 1.45, 'kill': .95, 'spawn': .62, 'death': .78, 'ui': .18, 'win': 1.78,
+          'item': .55, 'pad': .66, 'mud': .48}
 
 
 def sfx(h, e):
@@ -410,14 +411,37 @@ def sfx(h, e):
             punch(.6, .9)
             for i in range(3): fx('fire', 3200, 900, .18, .7+i*.18, .3)
 
+    # ── 场地道具与机关：三个全局音，跟角色无关 ──
+    elif e == 'item':
+        # 拾取：干净的三音上行玻璃铃 + 一点空气，确认「拿到手了」。
+        for i, n in enumerate([0, 7, 12]):
+            p = notes(76+n)
+            fx('glass', p, p, .34, i*.055, .74*.78**i)
+        fx('air', 900, 5200, .18, 0, .22)
+        sheen(clip, .02, .12, 4200, .12)
+    elif e == 'pad':
+        # 弹射：低频弹簧上扫 + 破空 + 短促金属叮，落点再补一记闷响。
+        fx('pop', 130, 760, .34, 0, .82)
+        fx('pop', 260, 1180, .26, .04, .5)
+        fx('air', 900, 6200, .3, .02, .5)
+        fx('metal', 1240, 1180, .18, .0, .3)
+        whoosh(.34, .5, 1200, 300, .2)
+        thump(clip, .40, .55, 108, 48, .26)
+    elif e == 'mud':
+        # 泥沼：潮湿的低频「噗叽」+ 黏稠的气泡，不刺耳但能听出被拖住。
+        fx('soft', 150, 62, .30, 0, .78)
+        fx('air', 700, 180, .26, .01, .34)
+        thump(clip, 0, .45, 92, 44, .26)
+        for i in range(3):
+            fx('pop', 300+i*70, 170+i*40, .09, .10+i*.075, .28)
     # 收尾：短混响 + 轻微双层加厚（保留原作的梳状尾音，但只在长音上）。
-    verb(clip, .07 if e == 'hit' else (.13 if e in ('a', 'heavy', 'hurt') else .2), .5)
-    if e not in ('step', 'hit', 'heavy', 'hurt', 'ui'):
+    verb(clip, .07 if e == 'hit' else (.10 if e in ('mud', 'item', 'pad') else (.13 if e in ('a', 'heavy', 'hurt') else .2)), .5)
+    if e not in ('step', 'hit', 'heavy', 'hurt', 'ui', 'mud'):
         for s, v in [(.046, .145), (.083, .083), (.157, .075)]:
             add(clip, clip.copy(), s, v)
     clip = np.tanh(clip)*np.minimum(1, np.arange(len(clip))[::-1]/(.03*R))
     clip *= .79/max(.04, np.max(np.abs(clip)))
-    name = e if e in ('win', 'ui') else f'{h:02}_{e}'
+    name = e if e in ('win', 'ui', 'item', 'pad', 'mud') else f'{h:02}_{e}'
     return name, clip
 
 
@@ -439,7 +463,7 @@ def render_sfx():
         for e in EVENTS:
             name, clip = sfx(h, e)
             write(name, clip)
-    for e in ('ui', 'win'):
+    for e in ('ui', 'win', 'item', 'pad', 'mud'):
         name, clip = sfx(0, e)
         write(name, clip)
     print('sfx', len(HEROES), 'heroes x', len(EVENTS), 'events')
