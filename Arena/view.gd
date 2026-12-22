@@ -1,6 +1,8 @@
 extends Node2D
 
 const Battle=preload("res://battle.gd")
+const Profile=preload("res://profile.gd")
+const Net=preload("res://net.gd")
 const INK=Color("102143")
 const BLUE=Color("3560bc")
 const GOLD=Color("ffcf45")
@@ -18,6 +20,11 @@ var local_ip=""
 var touch=DisplayServer.is_touchscreen_available()
 var clock=0.0
 var won_time=0.0
+# 本机档案（ID / 头像 / 联机服务器）与房间名单，main 和绘制共用。
+var profile=Profile.new()
+# 房间名单：[[席位, ID, 头像, 英雄, peer], ...]，席位 0/2/4 红队，1/3/5 蓝队。
+var room=[]
+var dedicated=false
 
 var showroom:SubViewport
 var model
@@ -120,6 +127,79 @@ var visual={}
 func cell(i):
 	return Vector2(22+i%6*134,102+floori(i/6.0)*122)
 
+# 档案界面的头像格子（8 列 × 3 行，60px 步长），按钮与绘制共用同一套坐标。
+func avatar_cell(i):
+	return Vector2(340+(i%11)*60,316+floori(i/11.0)*60)
+
+func avatar_badge(center,size,id):
+	var c=Color(R.TINT[clampi(id,0,R.DATA.size()-1)])
+	disc(center.x,center.y,size*0.5+3,INK)
+	disc(center.x,center.y,size*0.5,c.darkened(0.42))
+	art.draw_avatar(self,clampi(id,0,R.DATA.size()-1),center,size*0.92)
+
+# 玩家档案：首次启动强制进入。输入框由 main 添加，这里只画面板、头像网格和说明。
+func setup_screen():
+	box(240,96,780,584,INK,32)
+	txt("玩家档案",262,172,44,GOLD)
+	txt("第一次进入需要先设定 ID 和头像，房间里所有人都会看到",262,204,19,Color("a8c3ee"))
+	txt("玩家 ID",262,274,24,MINT)
+	txt("头像",262,318,24,MINT)
+	for i in R.DATA.size():
+		var p=avatar_cell(i)
+		var active=profile.avatar==i
+		if active: disc(p.x+30,p.y+30,31,GOLD)
+		disc(p.x+30,p.y+30,27,Color(R.TINT[i]).darkened(0.42))
+		art.draw_avatar(self,i,p+Vector2(30,30),50)
+		if active: draw_arc(p+Vector2(30,30),31,0,TAU,32,Color.WHITE,3,true)
+	txt("联机服务器",262,526,24,MINT)
+
+# 房间面板：左红右蓝两列，每列三个席位，头像 / ID / 英雄名齐全，空位显示机器人。
+func room_panel():
+	var red=Color("ff6b78")
+	var blue=Color("56dbff")
+	box(200,110,880,462,INK,30)
+	txt("好友房间",232,172,42,GOLD)
+	var line=""
+	if mode=="waiting": line="正在连接房主，等待开局…"
+	elif dedicated or local_ip=="": line="联机服务器分配的房间"
+	else: line="房主 IP    "+local_ip
+	txt(line,232,204,20,MINT)
+	for team in 2:
+		var x=224+team*432
+		var c=red if team==0 else blue
+		var bg=Color("3a1420") if team==0 else Color("0f2a4a")
+		var head=Color("8c2734") if team==0 else Color("1c4f8f")
+		box(x,218,384,338,bg,20)
+		_frame(x,218,384,338,c.darkened(0.25),20,2)
+		var seats=[0,2,4] if team==0 else [1,3,5]
+		var filled=0
+		for s in seats:
+			if _room_entry(s)!=null: filled+=1
+		box(x+8,226,368,46,head,14)
+		txt("红队" if team==0 else "蓝队",x+26,258,24,Color.WHITE)
+		txt("%d / 3"%filled,x+296,257,20,Color("dceaff"),60)
+		for k in 3:
+			var y=286+k*88
+			var e=_room_entry(seats[k])
+			var mine=e!=null and int(e[4])==multiplayer.get_unique_id()
+			box(x+8,y,368,78,Color("0d224a",0.92) if not mine else Color("1e4482"),14)
+			if mine: _frame(x+8,y,368,78,Color("52edcd"),14,2)
+			if e==null:
+				txt("空位   机器人补齐" if seats[k]%2==1 else "空位   机器人补齐",x+96,y+46,17,Color("6f8cb8"))
+			else:
+				avatar_badge(Vector2(x+52,y+39),60,int(e[2]))
+				txt(fit(str(e[1]) if str(e[1])!="" else "玩家",19,150),x+92,y+32,19,Color("7dffb1") if mine else Color.WHITE,166)
+				txt(fit(R.DATA[int(e[3])][0] if int(e[3])!=10 else "壮壮妈",16,166),x+92,y+56,16,Color("a8c3ee"),166)
+				txt("%d 号位"%int(e[0]),x+296,y+30,15,Color("7f9dc9"),62)
+	# 底部：我的队伍与换队说明（放在按钮右侧，不压面板边框）
+	var side=int(me)%2
+	txt("你在%s队    ·    点「换队伍」切到%s队" % ["红" if side==0 else "蓝","蓝" if side==0 else "红"],448,628,19,MINT)
+
+func _room_entry(seat) -> Variant:
+	for e in room:
+		if int(e[0])==seat: return e
+	return null
+
 # 每张卡独立图片区：描边 3、姓名条 30，图片区只占上方剩余空间；22 人按 6 列 × 4 行排布。
 func card_area(p):
 	return Rect2(p.x+3,p.y+2,122,80)
@@ -206,13 +286,18 @@ func _draw():
 		txt("T I D E    /    A R E N A",683,134,20,MINT,487)
 		txt("潮汐乱斗",683,219,74,Color.WHITE,487)
 		txt("3v3    •    180 秒    •    团队击杀",683,600,20,Color("a8c3ee"),487)
+		# 顶栏档案徽章（按钮由 main.identity_badge 创建，头像与 ID 在这里画）。
+		avatar_badge(Vector2(220,51),38,profile.avatar)
+		txt(fit(profile.id if profile.has_id() else "未设置 ID",21,236),248,59,21,Color.WHITE)
 	elif mode=="end":
 		results()
+	elif mode=="setup":
+		setup_screen()
+	elif mode=="lobby" or mode=="waiting":
+		room_panel()
 	else:
 		box(236,145,808,444,INK,30)
-		txt("等待房主开始" if mode=="waiting" else "好友房间    %s / 6"%count,240,255,48,GOLD,800)
-		txt("正在连接或等待开局…" if mode=="waiting" else "房主 IP    "+local_ip,240,345,24,MINT,800)
-		txt(("你在南队" if me%2==0 else "你在北队")+"    /    空位由机器人补齐" if mode=="lobby" or me!=0 else "正在连接房主",240,409,22,Color.WHITE,800)
+		txt("等待房主开始",240,255,48,GOLD,800)
 
 func hero_pos(b):
 	return visual.get(b.id,b.p)
@@ -550,9 +635,12 @@ func scoreboard():
 			disc(x+32,y+2,19,Color(R.TINT[b.hero]).darkened(.34))
 			art.draw_avatar(self,b.hero,Vector2(x+32,y+3),42)
 			if b.dead>0: disc(x+32,y+2,19,Color("1a142bbf"))
+			var entry=_room_entry(b.id)
+			var who=str(entry[1]) if entry!=null and str(entry[1])!="" else ""
 			var name=fit(R.DATA[b.hero][0] if b.hero!=10 else "壮壮妈",20 if b.hero!=19 else 13,112)
-			txt(("你  " if mine else "")+name,x+62,y+8,20 if b.hero!=19 else 13,Color("7dffb1") if mine else Color.WHITE,132)
-			txt(tag(b),x+62,y+26,14,Color("93b4e6"),80)
+			var shown=(("你  " if mine else "")+(who if who!="" else name))
+			txt(fit(shown,20 if b.hero!=19 else 13,132),x+62,y+8,20 if b.hero!=19 else 13,Color("7dffb1") if mine else Color.WHITE,132)
+			txt(fit((name+"   "+tag(b)) if who!="" else tag(b),14,132),x+62,y+26,14,Color("93b4e6"),80)
 			var values=[b.k,b.d,b.a,b.damage]
 			for j in 4:
 				txt(str(values[j]),cols[j]-26,y+7,22,Color.WHITE,80)

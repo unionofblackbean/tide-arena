@@ -683,22 +683,27 @@ func special(a,i):
 				for b in _cone(a,162,-0.05): damage(a,b,166)
 				a.cd[0]=0.58
 			elif i==1:
+				# 东南苦行山：只朝东南方向一步跨过山门，落点留一道行脚尘光。
+				var from=a.p
 				dash(a,Vector2(156,156))
+				fx(from+ (a.p-from)*0.5,66,9,.24)
+				fx(a.p,88,9,.3)
 				a.cd[1]=4
 			else:
 				a.ult=3
 				a.cd[2]=13
 		10:
 			if i==0:
+				# 设计文档：平A 没有任何攻击，纯粹一次瞬移；只有大招隐身贴到人身上才会暴毙。
 				dash(a,a.aim*120)
-				for b in _cone(a,130.,-.15):
-					if a.stealth:
+				fx(a.p,58,10,.18)
+				if a.stealth:
+					for b in _cone(a,130.,-.15):
 						damage(a,b,550.,"ambush")
 						a.stealth=false
 						a.ult=0.
 						fx(b.p,94,10,.35)
 						break
-					damage(a,b,115.)
 				a.cd[0]=0.82
 			elif i==1:
 				var start=a.p+a.aim*29.
@@ -772,7 +777,7 @@ func special(a,i):
 					for b in near(a.p,150.,a):
 						if b.alt<=44.: damage(a,b,95,"dragon")
 			else:
-				if a.energy<15 or a.ult>0: return false
+				if a.energy<15 or a.ult>0 or a.buff<=0: return false
 				a.energy-=15
 				a.ult=8
 				a.buff=8

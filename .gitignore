@@ -4,6 +4,9 @@
 /Build/
 /*.png
 /设计决策与试玩.md
+# 联机服务端与服务器地址只在本地/线上，不进仓库也不进发布包
+/Server/
+**/net_local.cfg
 **/.godot/
 **/.godot-qa/
 **/.env*

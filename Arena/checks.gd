@@ -8,6 +8,8 @@ func _initialize():
 			var battle=Battle.new([h,3,3,3])
 			var actor=battle.players[0]
 			actor.energy=100
+			# 12 号（亚）的大招按设计文档只能在小技能（青龙魔王护）开启期间释放，先开小技能再检查大招。
+			if h==12 and i==2: battle.cast(actor,1)
 			if h==15:
 				actor.charges=1
 				if i==1:
@@ -228,7 +230,12 @@ func combat_checks():
 	g=scenario(12)
 	a=g.players[0]
 	a.energy=15.
-	expect(g.cast(a,2) and a.ult>0. and a.buff>0.,"Dual dragons cast without a preceding E")
+	# 设计文档：大招只有在小技能（青龙魔王护）期间才能释放，没开小技能时必须被拒绝。
+	expect(not g.cast(a,2),"Dual dragons are locked before the E stance")
+	a.energy=15.
+	g.cast(a,1)
+	a.energy=maxf(a.energy,15.)
+	expect(g.cast(a,2) and a.ult>0. and a.buff>0.,"Dual dragons open while the E stance is active")
 
 	g=scenario(14)
 	a=g.players[0]
