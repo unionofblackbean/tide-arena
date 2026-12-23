@@ -108,6 +108,73 @@ func run():
 	await wait(0.1)
 	check(scene.mode=="menu" and not scene.paused,"退出对局回到主界面")
 
+	# 组队房间：去掉房主 IP / 好友侧栏，空位下方是换位按钮；房主可切换 AI 补位。
+	scene.chosen=3
+	scene.profile.id="测试房主"
+	scene.profile.avatar=3
+	scene.picks.clear()
+	scene.host(27973)
+	await wait(0.15)
+	check(scene.mode=="lobby","房主进入组队房间")
+	check(scene.get("local_ip")==null,"房间绘制不再保存/显示房主 IP")
+	var room_buttons=[]
+	var texts=[]
+	for c in scene.panel.get_children():
+		if c is Button:
+			texts.append(c.text)
+			if c.has_meta("room_seat"): room_buttons.append(c)
+	check("换队伍" not in texts,"底部不再有独立「换队伍」按钮")
+	check(not texts.any(func(t):return str(t).contains("邀请")),"没有右侧好友邀请控件")
+	check(room_buttons.size()==6,"六个席位下方都有对应按钮")
+	var slot_text={}
+	for b in room_buttons: slot_text[int(b.get_meta("room_seat"))]=b.text
+	check(slot_text.get(0)=="当前","自己的席位显示当前")
+	check(slot_text.get(1)=="换位" and slot_text.get(2)=="换位" and slot_text.get(5)=="换位","空席位是「换位」按钮")
+	check(texts.has("AI补位  开启"),"房主底栏有 AI 补位开关（默认开启）")
+	check(texts.has("开始对战"),"房主底栏有开始对战按钮")
+	# 关闭 AI 补位后，人数不足时不能开局，并给出明确提示
+	var toggle_btn=null
+	for c in scene.panel.get_children():
+		if c is Button and str(c.text).begins_with("AI补位"): toggle_btn=c
+	toggle_btn.emit_signal("pressed")
+	await wait(0.1)
+	check(not scene.fill_ai,"点击开关后 AI 补位关闭")
+	check(scene.room_notice.text.contains("关闭") and scene.room_notice.text.contains("5"),"关闭后提示还需等待 5 名玩家")
+	var start_btn=null
+	var slot1_btn=null
+	for c in scene.panel.get_children():
+		if c is Button and c.text=="开始对战": start_btn=c
+		if c is Button and c.has_meta("room_seat") and int(c.get_meta("room_seat"))==1: slot1_btn=c
+	start_btn.emit_signal("pressed")
+	await wait(0.1)
+	check(scene.mode=="lobby","关闭 AI 补位且未满员时拒绝开始")
+	check(scene.room_notice.text.contains("还需等待 5"),"拒绝开始时显示缺员提示")
+	# 点击蓝队空位下方按钮，房主换到 1 号位，英雄选择保持不变
+	slot1_btn.emit_signal("pressed")
+	await wait(0.1)
+	check(scene.slots.get(1)==1 and scene.me==1,"点击空位按钮后换到蓝队 1 号位")
+	check(scene.picks.get(1)==3,"换位后保留原本选择的英雄")
+	check(scene._room_entry(1)!=null and scene._room_entry(0)==null,"房间名单同步到新席位")
+	var after_text={}
+	for c in scene.panel.get_children():
+		if c is Button and c.has_meta("room_seat"): after_text[int(c.get_meta("room_seat"))]=c.text
+	check(after_text.get(1)=="当前" and after_text.get(0)=="换位","换位后按钮状态刷新")
+	# 重新打开 AI 补位即可按原流程补齐机器人开局
+	for c in scene.panel.get_children():
+		if c is Button and str(c.text).begins_with("AI补位"): toggle_btn=c
+	toggle_btn.emit_signal("pressed")
+	await wait(0.1)
+	check(scene.fill_ai and scene.room_notice.text.contains("可直接开始"),"重新开启后可直接开始")
+	for c in scene.panel.get_children():
+		if c is Button and c.text=="开始对战": start_btn=c
+	start_btn.emit_signal("pressed")
+	await wait(0.2)
+	check(scene.mode=="play" and scene.game.players.size()==6,"AI 补位开启后正常开局补满六席")
+	check(not scene.game.players[1].bot and scene.game.players[1].hero==3,"房主仍坐 1 号位并使用所选英雄")
+	check(scene.game.players[0].bot and scene.game.players[2].bot,"其余空位由机器人补齐")
+	scene.leave()
+	await wait(0.1)
+
 	DirAccess.remove_absolute(src)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.AVATAR_PATH))
 	print("UI CHECKS FAILS ",fails)

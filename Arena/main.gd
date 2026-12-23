@@ -12,6 +12,7 @@ var id_field=null
 var setup_notice=null
 var room_notice=null
 var room_code=""
+var fill_ai=true
 var net_busy=false
 var auto_start=6
 var host_port=PORT
@@ -152,6 +153,40 @@ func button(title,x,y,w,h,tint,action):
 		b.add_theme_color_override(state,INK if tint==GOLD or tint==MINT else Color.WHITE)
 	b.pressed.connect(func(): sound.play(chosen,"ui"))
 	b.pressed.connect(action)
+	panel.add_child(b)
+	return b
+
+# 席位下方的紧凑按钮：空位是可点的「换位」，自己/已占席位用禁用态提示。
+func room_button(title,rect,enabled,action,current=false,seat=-1):
+	var b=Button.new()
+	b.text=title
+	b.position=rect.position
+	b.size=rect.size
+	b.focus_mode=Control.FOCUS_NONE
+	b.disabled=not enabled
+	b.add_theme_font_size_override("font_size",15)
+	if seat>=0: b.set_meta("room_seat",seat)
+	for state in ["normal","hover","pressed","disabled"]:
+		var sb=StyleBoxFlat.new()
+		sb.set_corner_radius_all(7)
+		if state=="disabled":
+			sb.bg_color=Color("102747")
+			sb.border_color=Color("23406b")
+		else:
+			var base=Color("1a4178")
+			sb.bg_color=base.lightened(0.14 if state=="hover" else (-0.08 if state=="pressed" else 0.0))
+			sb.border_color=Color("4a85d0") if state=="normal" else Color("6ba7f0")
+		sb.border_width_left=1
+		sb.border_width_right=1
+		sb.border_width_top=1
+		sb.border_width_bottom=2
+		b.add_theme_stylebox_override(state,sb)
+	for state in ["font_color","font_hover_color","font_pressed_color"]:
+		b.add_theme_color_override(state,Color("dceaff"))
+	b.add_theme_color_override("font_disabled_color",Color("43bfa8") if current else Color("5d78a2"))
+	if enabled:
+		b.pressed.connect(func(): sound.play(chosen,"ui"))
+		b.pressed.connect(action)
 	panel.add_child(b)
 	return b
 
@@ -369,6 +404,7 @@ func leave(reason=""):
 	avatars.clear()
 	room.clear()
 	room_code=""
+	fill_ai=true
 	join_timeout=0
 
 	multiplayer.multiplayer_peer.close()
@@ -390,10 +426,7 @@ func host(port=PORT):
 	multiplayer.multiplayer_peer=peer
 	clear_panel()
 	mode="lobby"
-	local_ip=""
-	for ip in IP.get_local_addresses():
-		if ip.begins_with("192.168.") or ip.begins_with("10.") or ip.begins_with("172."):
-			local_ip+=ip+"  "
+	fill_ai=true
 	picks.clear()
 	names.clear()
 	avatars.clear()
@@ -405,28 +438,89 @@ func host(port=PORT):
 		picks[0]=chosen
 		names[1]=net_id()
 		avatars[1]=profile.avatar
-	lobby_buttons(not dedicated)
 	publish_room()
 
-# 房间面板上的按钮：返回 / 换队伍 / 开始对战（仅房主）。客户端只保留前两个。
+# 组队房间：返回、每个席位下方的换位按钮、房主可切换的 AI 补位与开始按钮。
+# 参考大厅卡片式布局，不显示房主 IP，也不做右侧好友邀请列表。
 func lobby_buttons(startable):
-	button("返回",40,40,120,50,BLUE,leave)
-	button("换队伍",224,596,200,52,MINT,switch_team)
-	if startable: button("开始对战",470,592,262,60,GOLD,start)
-	room_notice=Label.new()
-	room_notice.position=Vector2(700,606)
-	room_notice.size=Vector2(360,40)
-	room_notice.add_theme_font_size_override("font_size",17)
-	room_notice.add_theme_color_override("font_color",Color("a8c3ee"))
-	room_notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
-	room_notice.text=room_hint()
-	panel.add_child(room_notice)
+	clear_panel()
+	button("返回",102,64,94,44,BLUE,leave)
+	var uid=multiplayer.get_unique_id()
+	var seated=false
+	for e in room:
+		if int(e[4])==uid: seated=true
+	for team in 2:
+		var seats=[0,2,4] if team==0 else [1,3,5]
+		for k in 3:
+			var seat=seats[k]
+			var e=_room_entry(seat)
+			var mine=e!=null and int(e[4])==uid
+			var rect=room_slot_button(team,k)
+			if e==null:
+				room_button("换位",rect,seated,sit_seat.bind(seat),false,seat)
+			elif mine:
+				room_button("当前",rect,false,func():pass,true,seat)
+			else:
+				room_button("已入座",rect,false,func():pass,false,seat)
+	if startable:
+		button("AI补位  " + ("开启" if fill_ai else "关闭"),126,562,206,46,MINT if fill_ai else Color("3b5580"),toggle_fill_ai)
+		button("开始对战",940,558,208,54,GOLD,start)
+		room_notice=Label.new()
+		room_notice.position=Vector2(346,566)
+		room_notice.size=Vector2(570,38)
+		room_notice.add_theme_font_size_override("font_size",17)
+		room_notice.add_theme_color_override("font_color",Color("a8c3ee"))
+		room_notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		room_notice.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		room_notice.text=room_hint()
+		panel.add_child(room_notice)
+	else:
+		room_notice=Label.new()
+		room_notice.position=Vector2(230,552)
+		room_notice.size=Vector2(820,54)
+		room_notice.add_theme_font_size_override("font_size",19)
+		room_notice.add_theme_color_override("font_color",Color("a8c3ee"))
+		room_notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		room_notice.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		room_notice.text=room_hint()
+		panel.add_child(room_notice)
 
 func room_hint():
-	if dedicated: return "空位由机器人补齐"
-	if mode=="waiting": return "等待房主开始"
-	if slots.size()>=6: return "满员，可以直接开打"
-	return "空位由机器人补齐"
+	if dedicated: return "满员后自动开始 · 空位由 AI 补齐"
+	if mode=="waiting": return "等待房主开始 · AI 补位" + ("开启" if fill_ai else "关闭")
+	if slots.size()>=6: return "已满员，可以开始对战"
+	if fill_ai: return "空位将由 AI 补齐 · 可直接开始"
+	return "AI 补位已关闭 · 还需 %d 名玩家"%(6-slots.size())
+
+# 房主决定是否让 AI 在开局时补齐空位；开关随房间名单一起同步给所有客户端。
+func toggle_fill_ai():
+	if dedicated or not multiplayer.is_server() or mode!="lobby": return
+	fill_ai=not fill_ai
+	publish_room()
+
+func sit_seat(seat):
+	if mode not in ["lobby","waiting"]: return
+	if multiplayer.is_server(): move_peer_to(1,seat)
+	elif multiplayer.has_multiplayer_peer(): sit_rpc.rpc_id(1,seat)
+
+@rpc("any_peer","call_remote","reliable")
+func sit_rpc(seat:int):
+	if multiplayer.is_server(): move_peer_to(multiplayer.get_remote_sender_id(),seat)
+
+# 指定席位的入座/换位：只能去空席位，原来席位的英雄选择跟随玩家一起迁移。
+func move_peer_to(peer,seat:int):
+	if not slots.has(peer): return
+	if seat<0 or seat>=6: return
+	if slots.values().has(seat): return
+	var cur=int(slots[peer])
+	if cur==seat: return
+	var hero=int(picks.get(cur,chosen))
+	slots[peer]=seat
+	picks.erase(cur)
+	picks[seat]=hero
+	if peer==1: me=seat
+	else: registered.rpc_id(peer,seat)
+	publish_room()
 
 func join_room(host="",port=0):
 	var ip=host if host!="" else server_ip
@@ -449,6 +543,7 @@ func join_room(host="",port=0):
 	mode="waiting"
 	join_timeout=10
 	room.clear()
+	fill_ai=true
 	lobby_buttons(false)
 	if room_notice: room_notice.text="正在连接…"
 
@@ -537,7 +632,7 @@ func registered(seat:int):
 	join_timeout=0
 	if room_notice: room_notice.text=room_hint()
 
-# 房间名单：席位 0/2/4 是红队，1/3/5 是蓝队；席位空着的位置由机器人补齐。
+# 房间名单：席位 0/2/4 是红队，1/3/5 是蓝队；空位由机器人补齐（房主可关闭 AI 补位，关闭时需六人满员才可开局）。
 func publish_room():
 	if not multiplayer.is_server(): return
 	var list=[]
@@ -546,19 +641,20 @@ func publish_room():
 		list.append([seat,str(names.get(id,"")),int(avatars.get(id,0)),int(picks.get(seat,chosen)),int(id)])
 	list.sort_custom(func(a,b):return a[0]<b[0])
 	room=list
-	if multiplayer.multiplayer_peer is ENetMultiplayerPeer: room_sync.rpc(list)
-	room_sync(list)
+	if multiplayer.multiplayer_peer is ENetMultiplayerPeer: room_sync.rpc(list,fill_ai)
+	room_sync(list,fill_ai)
 
 @rpc("authority","call_remote","reliable")
-func room_sync(list:Array):
+func room_sync(list:Array,fill_ai_state:bool):
 	room=list
+	fill_ai=fill_ai_state
 	var uid=multiplayer.get_unique_id()
 	for e in list:
 		if int(e[4])==uid: me=int(e[0])
 	if mode=="lobby" or mode=="waiting":
-		if room_notice: room_notice.text=room_hint()
+		lobby_buttons(multiplayer.is_server() and not dedicated)
 
-# 换队伍：在红蓝两侧找空席位；两侧都满时拒绝（保证不会把别人挤掉）。
+# 保留原有「换队伍」接口：真正落座走统一的 move_peer_to。
 func switch_team():
 	if mode not in ["lobby","waiting"]: return
 	if multiplayer.is_server(): move_peer(1)
@@ -576,16 +672,7 @@ func move_peer(peer):
 	for s in ([0,2,4] if want==0 else [1,3,5]):
 		if not slots.values().has(s): open.append(s)
 	if open.is_empty(): return
-	var hero=int(picks.get(cur,chosen))
-	slots[peer]=open[0]
-	picks.erase(cur)
-	picks[open[0]]=hero
-	if peer==1:
-		me=open[0]
-		if mode=="play":
-			# 只有开场前能换队；对局中由 publish_room 的席位同步保证不串位。
-			pass
-	publish_room()
+	move_peer_to(peer,open[0])
 
 func disconnected(id):
 	print("peer_disconnected ",id)
@@ -600,6 +687,12 @@ func disconnected(id):
 		publish_room()
 
 func start():
+	# 房主关闭 AI 补位后，必须等六个席位都由真人坐满才允许开始。
+	if mode=="lobby" and not dedicated and not fill_ai and slots.size()<6:
+		if room_notice:
+			room_notice.text="AI 补位已关闭：还需等待 %d 名玩家"%(6-slots.size())
+			room_notice.add_theme_color_override("font_color",Color("ffd76a"))
+		return
 	var pool=range(R.DATA.size())
 	for h in picks.values(): pool.erase(h)
 	pool.erase(chosen)
