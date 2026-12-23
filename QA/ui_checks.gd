@@ -52,6 +52,18 @@ func run():
 	await wait(0.1)
 	check(scene.server_field!=null,"再次打开档案时才出现联机服务器")
 
+	# 原生文件对话框的回调路径：Windows 给的是反斜杠路径，喂进来也要能裁剪成头像
+	check(make_image(src,Color(0.2,0.6,0.9)),"重新生成测试图片")
+	var win_path=src.replace("/","\\")
+	check(win_path.contains("\\"),"测试用反斜杠路径")
+	scene.avatar_picked(true,PackedStringArray([win_path]))
+	scene.forget_custom()
+	await wait(0.05)
+	check(scene.profile.has_custom(),"对话框回调写入自定义头像")
+	check(scene.custom_texture()!=null,"回调后徽章读到头像纹理")
+	scene.profile.custom=false
+	scene.forget_custom()
+
 	# 快速试玩：进入场景的角色必须是玩家选的那个
 	scene.chosen=7
 	scene.picks.clear()

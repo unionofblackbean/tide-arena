@@ -293,24 +293,41 @@ func pick_avatar(i):
 	forget_custom()
 	sound.play(chosen,"ui")
 
-# 从本地磁盘挑一张图片做头像：居中裁方、缩到 256、抠成圆形，存进 user://。
+# 头像选择：优先弹系统原生文件对话框（Windows 上就是资源管理器窗口），
+# 平台不支持原生对话框时退回游戏内的文件浏览器。
 func open_avatar_picker():
+	var filters=PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp, *.bmp ; 头像图片"])
+	if DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
+		var start=OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)
+		if start.is_empty() or not DirAccess.dir_exists_absolute(start):
+			start=OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
+		DisplayServer.file_dialog_show("选择头像图片",start,"",false,DisplayServer.FILE_DIALOG_MODE_OPEN_FILE,filters,avatar_picked)
+		return
 	var d=FileDialog.new()
 	d.title="选择头像图片"
 	d.file_mode=FileDialog.FILE_MODE_OPEN_FILE
 	d.access=FileDialog.ACCESS_FILESYSTEM
-	d.filters=PackedStringArray(["*.png ; PNG 图片","*.jpg, *.jpeg ; JPEG 图片","*.webp ; WebP 图片","*.bmp ; BMP 图片"])
+	d.filters=filters
 	d.size=Vector2i(880,560)
-	d.file_selected.connect(func(path):
-		if profile.set_avatar_from(path):
-			forget_custom()
-			if setup_notice: setup_notice.text="头像已更新，保存后其他人也能看到你的 ID"
-			sound.play(chosen,"ui")
-		elif setup_notice: setup_notice.text="这张图片读不出来，换一张 PNG / JPG 试试")
+	d.file_selected.connect(use_avatar)
 	d.canceled.connect(func(): d.queue_free())
 	d.close_requested.connect(func(): d.queue_free())
 	add_child(d)
 	d.popup_centered()
+
+# 原生对话框回调：status 为 true 时 paths[0] 就是选中的图片。
+func avatar_picked(ok,paths):
+	if not ok or paths.is_empty(): return
+	use_avatar(paths[0])
+
+# Windows 原生对话框返回的是反斜杠路径，统一成正斜杠再交给 Image 读取。
+func use_avatar(path):
+	var file=str(path).replace("\\","/")
+	if profile.set_avatar_from(file):
+		forget_custom()
+		if setup_notice: setup_notice.text="头像已更新，保存后其他人也能看到你的 ID"
+		sound.play(chosen,"ui")
+	elif setup_notice: setup_notice.text="这张图片读不出来，换一张 PNG / JPG 试试"
 
 func apply_setup():
 	var id=Profile.clean(id_field.text)

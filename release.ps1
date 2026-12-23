@@ -82,7 +82,7 @@ if ((git rev-parse HEAD) -ne $sha){throw 'HEAD changed during build'}
 if ($Version -notin $tags){git tag $Version $sha}
 git push --atomic -u origin main "refs/tags/$Version"
 $notes=@"
-22 名可选角色，支持局域网 3v3 与机器人补位。本版改进界面：好友房间改为组队卡片布局，去掉房主 IP 显示和好友邀请栏，点击空位下方「换位」调整红蓝席位，房主可切换是否由 AI 补齐空位；快速试玩进入场景就是所选角色，首次启动的档案界面只要求 ID 和头像并支持上传自己的图片，对局中按 Esc 弹出暂停面板（回到游戏 / 声音与音量 / 退出对局 / 退出游戏）。场地仍有中路减速泥沼、四个弹射跳板与定时刷新的血包护甲，服务端附 TideArena-Server.zip。
+22 名可选角色，支持局域网 3v3 与机器人补位。本版「上传头像」改为调用系统原生文件对话框（Windows 上直接弹资源管理器选图），选中后自动裁方、缩到 256 并抠成圆形。好友房间为组队卡片布局，可点空位换位、房主可开关 AI 补位；快速试玩进入场景就是所选角色；对局中按 Esc 弹出暂停面板（回到游戏 / 声音与音量 / 退出对局 / 退出游戏）。场地仍有中路减速泥沼、四个弹射跳板与定时刷新的血包护甲，服务端附 TideArena-Server.zip。
 
 $(git log -1 --format=%s)
 
