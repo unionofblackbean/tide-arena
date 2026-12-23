@@ -13,6 +13,7 @@
 | `nginx-lobby.conf` | nginx 反代模板，把 `https://<你的域名>/api/*` 转给大厅服务 |
 | `deploy.sh` | 一键部署脚本（装服务、写 nginx、开端口、自检） |
 | `deploy.env.example` | 本地私有配置样例：复制成 `deploy.env` 再填域名 |
+| `start-windows.bat` | Windows 一键启动大厅：双击找 Python/Godot 并起服务（见下） |
 
 ## 架构
 
@@ -60,6 +61,20 @@ curl -s -X POST https://你的域名/api/rooms
 ```json
 {"code": "5CD054", "port": 27700, "born": 1730000000}
 ```
+
+## Windows 一键启动（本机当大厅）
+
+双击仓库里的 `Server\start-windows.bat` 即可，不用装任何依赖：
+
+- 自动找 Python 3（`py -3` 或 `python`）和本机 Godot（环境变量 `GODOT_BIN` → 仓库本地 `git config --local godot.bin` → PATH 里的 `godot4` / `godot`）；
+- 大厅监听 `0.0.0.0:8080`，新房间自动用 Godot 拉起独立服（UDP 27700 起，`--dedicated --host --port <端口> --auto <人数>`）；
+- 游戏内「联机服务器」填 `http://127.0.0.1:8080`；同局域网其他电脑填 `http://<本机IP>:8080`（`ipconfig` 查看），首次运行要允许 Windows 防火墙放行 Python 与 UDP 27700-27724；
+- 想 2 人入座就自动开局（空位 AI 补齐）：`start-windows.bat 2`（默认 6 人）；
+- 关窗或 Ctrl+C 停止大厅，同时关闭已开房间与独立服；房间日志在 `%TEMP%\tide-arena-lobby\tide-room-<端口>.log`；
+- 没找到 Godot 时，先在仓库根目录执行一次 `git config --local godot.bin "D:\路径\Godot_v4.7.2-stable_win64_console.exe"`，或设环境变量 `GODOT_BIN`；
+- 可用环境变量覆盖：`LISTEN_PORT` `BIND` `ROOM_PORT_BASE` `ROOM_MAX` `ROOM_AUTO` `ROOM_LOG_DIR` `GODOT_BIN`。
+
+> `.bat` 文件保持纯 ASCII（中文提示由 `lobby_server.py` 自己打印），否则 cmd 在 UTF-8/GBK 代码页下会把多字节行解析错位。
 
 ## 客户端怎么用
 

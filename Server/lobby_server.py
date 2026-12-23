@@ -220,12 +220,22 @@ def main():
     def bye(*_):
         for code in list(ROOMS):
             destroy(code)
-        httpd.shutdown()
+        # 在 serve_forever 所在主线程里直接 SystemExit：会走它的 finally 清理，不会像 shutdown() 那样自锁。
         raise SystemExit(0)
 
     signal.signal(signal.SIGTERM, bye)
     signal.signal(signal.SIGINT, bye)
+    # Windows 下 Ctrl+Break 走的是 SIGBREAK，也当成停止处理
+    if hasattr(signal, "SIGBREAK"):
+        signal.signal(signal.SIGBREAK, bye)
     print("大厅服务已启动 %s:%d，端口池 %d-%d" % (BIND, LISTEN_PORT, BASE_PORT, BASE_PORT + ROOM_MAX), flush=True)
+    print("-" * 58, flush=True)
+    print("  游戏内「联机服务器」填：  http://127.0.0.1:%d" % LISTEN_PORT, flush=True)
+    if BIND not in ("127.0.0.1", "localhost", "::1"):
+        print("  局域网其他电脑填：        http://<本机IP>:%d   （ipconfig 查看本机 IP）" % LISTEN_PORT, flush=True)
+    print("  健康检查：                http://127.0.0.1:%d/healthz" % LISTEN_PORT, flush=True)
+    print("  按 Ctrl+C 停止大厅（同时关闭已开房间与独立服）", flush=True)
+    print("-" * 58, flush=True)
     httpd.serve_forever()
 
 

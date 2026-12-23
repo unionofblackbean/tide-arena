@@ -82,14 +82,14 @@ if ((git rev-parse HEAD) -ne $sha){throw 'HEAD changed during build'}
 if ($Version -notin $tags){git tag $Version $sha}
 git push --atomic -u origin main "refs/tags/$Version"
 $notes=@"
-22 名可选角色，支持局域网 3v3 与机器人补位。本版「上传头像」改为调用系统原生文件对话框（Windows 上直接弹资源管理器选图），选中后自动裁方、缩到 256 并抠成圆形。好友房间为组队卡片布局，可点空位换位、房主可开关 AI 补位；快速试玩进入场景就是所选角色；对局中按 Esc 弹出暂停面板（回到游戏 / 声音与音量 / 退出对局 / 退出游戏）。场地仍有中路减速泥沼、四个弹射跳板与定时刷新的血包护甲，服务端附 TideArena-Server.zip。
+22 名可选角色，支持局域网 3v3 与机器人补位。本版服务端新增 Windows 一键启动 Server/start-windows.bat：双击自动找本机 Python 3 与 Godot（环境变量 GODOT_BIN → 仓库本地 git 配置 godot.bin → PATH），在 0.0.0.0:8080 起大厅，新房间按需拉起独立服（UDP 27700 起），控制台打印联机地址与健康检查提示；带参数「start-windows.bat 2」可 2 人即自动开局（空位 AI 补齐）；按 Ctrl+C 停止大厅时同时关掉已开房间与独立服。其余保持：原生头像对话框、Esc 暂停面板、组队卡片房间可换位、快速试玩用所选角色、场地泥沼/跳板/定时刷新的血包护甲，服务端附 TideArena-Server.zip。
 
 $(git log -1 --format=%s)
 
 - Windows x64 下载 TideArena.exe。
 - Android ARM64 下载 TideArena.apk，使用调试签名，尚未经过真机验证。
 - TideArena-Models.zip 含 22 份角色 GLB、对照图和离线图鉴，解压后打开 gallery.html。
-- TideArena-Server.zip 是对局服务端（房间大厅 + systemd + nginx 模板 + 部署脚本），域名请自行填在 deploy.env 里，仓库与安装包内不含域名。
+- TideArena-Server.zip 是对局服务端（房间大厅 + systemd + nginx 模板 + 部署脚本 + Windows 一键启动 start-windows.bat），域名请自行填在 deploy.env 里，仓库与安装包内不含域名。
 - 联机玩家请使用同一版本。SHA256SUMS.txt 提供文件校验值。
 "@
 if (!$existing){gh release create $Version --repo $repo --verify-tag --draft --title "潮汐乱斗 $Version" --notes $notes}
