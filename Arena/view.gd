@@ -33,6 +33,8 @@ const WARM_TOTAL=4.1
 const WARM_FIGHT=3.65
 var warm_e=-1.0
 var board=false
+var paused=false
+var setup_first=false
 var training=null
 var exit_button=null
 func warming():
@@ -93,7 +95,7 @@ func _process(dt):
 		world.sync(self)
 	elif world!=null: world.visible=false
 	if mode=="end": won_time+=dt
-	if exit_button: exit_button.visible=mode=="play" and not warming() and not board
+	if exit_button: exit_button.visible=mode=="play" and not warming() and not board and not paused
 	queue_redraw()
 
 func box(x,y,w,h,c,r=12):
@@ -131,27 +133,61 @@ func cell(i):
 func avatar_cell(i):
 	return Vector2(340+(i%11)*60,316+floori(i/11.0)*60)
 
-func avatar_badge(center,size,id):
+# 自上传头像的纹理只加载一次；文件被删掉时 has_custom() 为假，自动退回英雄头像。
+var custom_tex:Texture2D=null
+var custom_tried=false
+
+func custom_texture():
+	if custom_tried: return custom_tex
+	custom_tried=true
+	if not profile.has_custom(): return null
+	var img=Image.new()
+	if img.load(Profile.AVATAR_PATH)!=OK: return null
+	custom_tex=ImageTexture.create_from_image(img)
+	return custom_tex
+
+func forget_custom():
+	custom_tried=false
+	custom_tex=null
+
+# 头像圆片：默认用英雄头像，玩家上传过图片且是自己的位置时用自定义头像。
+func avatar_badge(center,size,id,custom=false):
 	var c=Color(R.TINT[clampi(id,0,R.DATA.size()-1)])
 	disc(center.x,center.y,size*0.5+3,INK)
 	disc(center.x,center.y,size*0.5,c.darkened(0.42))
+	if custom and custom_texture():
+		draw_texture_rect(custom_texture(),Rect2(center-Vector2.ONE*size*0.5,Vector2.ONE*size),false)
+		return
 	art.draw_avatar(self,clampi(id,0,R.DATA.size()-1),center,size*0.92)
 
-# 玩家档案：首次启动强制进入。输入框由 main 添加，这里只画面板、头像网格和说明。
+# 玩家档案：首次启动只要求 ID 和头像；联机服务器只在之后从徽章重新打开时出现。
 func setup_screen():
 	box(240,96,780,584,INK,32)
 	txt("玩家档案",262,172,44,GOLD)
-	txt("第一次进入需要先设定 ID 和头像，房间里所有人都会看到",262,204,19,Color("a8c3ee"))
+	if setup_first:
+		txt("第一次进入，先给自己起个 ID 再选个头像，房间里所有人都会看到",262,204,19,Color("a8c3ee"))
+	else:
+		txt("ID 和头像所有人可见，联机服务器填在大厅域名或房主 IP",262,204,19,Color("a8c3ee"))
 	txt("玩家 ID",262,274,24,MINT)
 	txt("头像",262,318,24,MINT)
 	for i in R.DATA.size():
 		var p=avatar_cell(i)
-		var active=profile.avatar==i
+		var active=profile.avatar==i and not profile.has_custom()
 		if active: disc(p.x+30,p.y+30,31,GOLD)
 		disc(p.x+30,p.y+30,27,Color(R.TINT[i]).darkened(0.42))
 		art.draw_avatar(self,i,p+Vector2(30,30),50)
 		if active: draw_arc(p+Vector2(30,30),31,0,TAU,32,Color.WHITE,3,true)
-	txt("联机服务器",262,526,24,MINT)
+	# 上传区：左侧圆片预览自定义头像（没有就显示虚线位），右侧是按钮本体，由 main 创建。
+	var uc=Vector2(302,462)
+	if profile.has_custom():
+		disc(uc.x,uc.y,34,GOLD)
+		disc(uc.x,uc.y,30,INK)
+		avatar_badge(uc,58,profile.avatar,true)
+	else:
+		draw_arc(uc,30,0,TAU,32,Color("4c6f9e"),2,true)
+		txt("+",uc.x-11,uc.y+13,32,Color("4c6f9e"))
+	txt("也可以上传自己的图片：正方形裁切，圆形显示",574,468,17,Color("a8c3ee"))
+	if not setup_first: txt("联机服务器",262,526,24,MINT)
 
 # 房间面板：左红右蓝两列，每列三个席位，头像 / ID / 英雄名齐全，空位显示机器人。
 func room_panel():
@@ -187,7 +223,7 @@ func room_panel():
 			if e==null:
 				txt("空位   机器人补齐" if seats[k]%2==1 else "空位   机器人补齐",x+96,y+46,17,Color("6f8cb8"))
 			else:
-				avatar_badge(Vector2(x+52,y+39),60,int(e[2]))
+				avatar_badge(Vector2(x+52,y+39),60,int(e[2]),profile.has_custom() and mine)
 				txt(fit(str(e[1]) if str(e[1])!="" else "玩家",19,150),x+92,y+32,19,Color("7dffb1") if mine else Color.WHITE,166)
 				txt(fit(R.DATA[int(e[3])][0] if int(e[3])!=10 else "壮壮妈",16,166),x+92,y+56,16,Color("a8c3ee"),166)
 				txt("%d 号位"%int(e[0]),x+296,y+30,15,Color("7f9dc9"),62)
@@ -262,11 +298,13 @@ func _draw():
 		warm_overlay()
 		feedback_draw()
 		if board: scoreboard()
+		if paused: pause_overlay()
 		return
 	if mode=="training":
 		arena()
 		feedback_draw()
 		if board: scoreboard()
+		if paused: pause_overlay()
 		return
 	backdrop()
 	if mode=="pick":
@@ -277,17 +315,17 @@ func _draw():
 		disc(344,353,224,Color("ff9238"))
 		disc(344,350,205,Color("ffb637"))
 		draw_arc(Vector2(344,353),238,3.52,4.9,64,Color("ffef93"),9,true)
-		box(187,544,323,52,INK,26)
 		portrait(344,357,566)
 		for p in [Vector2(111,237),Vector2(547,179),Vector2(125,477),Vector2(553,453)]:
 			spark(p,32,Color.WHITE)
 		txt(R.DATA[chosen][0]+"    ·    "+R.DATA[chosen][1],65,646,13 if chosen==19 else 23,Color.WHITE,560)
 		box(683,76,487,556,Color("0b2144"),35)
-		txt("T I D E    /    A R E N A",683,134,20,MINT,487)
-		txt("潮汐乱斗",683,219,74,Color.WHITE,487)
+		txt("T I D E    /    A R E N A",683,118,20,MINT,487)
+		txt("潮汐乱斗",683,192,74,Color.WHITE,487)
 		txt("3v3    •    180 秒    •    团队击杀",683,600,20,Color("a8c3ee"),487)
-		# 顶栏档案徽章（按钮由 main.identity_badge 创建，头像与 ID 在这里画）。
-		avatar_badge(Vector2(220,51),38,profile.avatar)
+		# 顶栏档案徽章：底板与头像画在 _draw 里，main 的按钮只负责点击（透明底，不会压暗头像）。
+		box(196,28,300,46,Color("0d2149"),23)
+		avatar_badge(Vector2(221,51),38,profile.avatar,profile.has_custom())
 		txt(fit(profile.id if profile.has_id() else "未设置 ID",21,236),248,59,21,Color.WHITE)
 	elif mode=="end":
 		results()
@@ -633,7 +671,7 @@ func scoreboard():
 				_frame(x+6,y-26,w-12,58,Color("52edcd"),12,2)
 			disc(x+32,y+2,22,INK)
 			disc(x+32,y+2,19,Color(R.TINT[b.hero]).darkened(.34))
-			art.draw_avatar(self,b.hero,Vector2(x+32,y+3),42)
+			avatar_badge(Vector2(x+32,y+2),44,b.hero,profile.has_custom() and mine)
 			if b.dead>0: disc(x+32,y+2,19,Color("1a142bbf"))
 			var entry=_room_entry(b.id)
 			var who=str(entry[1]) if entry!=null and str(entry[1])!="" else ""
@@ -645,6 +683,16 @@ func scoreboard():
 			for j in 4:
 				txt(str(values[j]),cols[j]-26,y+7,22,Color.WHITE,80)
 	txt("VS",632,y0+101,19,GOLD,36)
+
+# Esc 暂停面板：只遮挡画面，不改动对局数据；按钮由 main.pause_menu 创建。
+func pause_overlay():
+	draw_rect(Rect2(0,0,1280,720),Color(0.02,0.05,0.10,0.72))
+	box(420,112,440,500,Color("0a1c3cf6"),30)
+	_frame(420,112,440,500,Color("356ad0"),30,3)
+	txt("暂 停",420,180,42,GOLD,440)
+	txt("按 Esc 也可以继续对局",420,208,17,Color("a8c3ee"),440)
+	txt("音乐音量",472,380,18,MINT)
+	txt("音效音量",472,440,18,MINT)
 
 func warm_overlay():
 	if warm_e<0 or warm_e>=WARM_TOTAL: return

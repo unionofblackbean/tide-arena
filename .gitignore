@@ -36,6 +36,8 @@ Thumbs.db
 !/QA/feedback_shots.gd
 !/QA/venue_checks.gd
 !/QA/venue_shots.gd
+!/QA/ui_checks.gd
+!/QA/ui_shots.gd
 /Characters/*
 !/Characters/ref/
 !/Characters/review/

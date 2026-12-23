@@ -68,6 +68,8 @@ func _ready():
 	multiplayer.server_disconnected.connect(host_left)
 	multiplayer.connection_failed.connect(func():leave("连接失败，请检查 IP 和网络"))
 	profile.load_all()
+	audio_state=profile.audio_state
+	sync_audio()
 	server_ip=profile.server
 	dedicated="--dedicated" in args
 	if "--port" in args and args.size()>args.find("--port")+1: host_port=int(args[args.find("--port")+1])
@@ -126,6 +128,8 @@ func clear_panel():
 		panel.remove_child(c)
 		c.queue_free()
 	board_button=null
+	pause_nodes.clear()
+	paused=false
 	fingers.clear()
 	stick=Vector2.ZERO
 	joystick=-1
@@ -162,26 +166,27 @@ func menu():
 	sound.music("menu")
 	audio_button()
 	identity_badge()
-	button("快速试玩   ▶",735,208,384,66,GOLD,select_screen.bind(0))
-	button("训练场",735,282,384,56,MINT,select_screen.bind(3))
-	button("在线房间",735,346,384,56,BLUE,online_rooms)
-	button("创建房间",735,410,384,56,BLUE,select_screen.bind(1))
+	button("快速试玩   ▶",735,214,384,66,GOLD,select_screen.bind(0))
+	button("训练场",735,288,384,56,MINT,select_screen.bind(3))
+	button("在线房间",735,352,384,56,BLUE,online_rooms)
+	button("创建房间",735,416,384,56,BLUE,select_screen.bind(1))
 	address=LineEdit.new()
-	address.position=Vector2(735,474)
+	address.position=Vector2(735,480)
 	address.size=Vector2(233,52)
 	address.text=server_ip
 	address.placeholder_text="输入房主 IP"
 	address.virtual_keyboard_type=LineEdit.KEYBOARD_TYPE_DEFAULT
 	panel.add_child(address)
-	button("加入",982,474,137,52,BLUE,select_screen.bind(2))
+	button("加入",982,480,137,52,BLUE,select_screen.bind(2))
 	notice=Label.new()
-	notice.position=Vector2(735,540)
+	notice.position=Vector2(735,546)
 	notice.text=error_text
 	notice.add_theme_font_size_override("font_size",18)
 	notice.add_theme_color_override("font_color",Color("ffd76a"))
 	panel.add_child(notice)
 
-# 顶栏档案徽章：头像和 ID 都由 view 直接绘制，按钮只负责点开档案界面。
+# 顶栏档案徽章：头像和 ID 都由 view 直接绘制（画在按钮下面），按钮只负责点开档案界面。
+# 按钮底必须是透明的，否则半透明底会把下面的头像和 ID 压暗。
 func identity_badge():
 	var b=Button.new()
 	b.focus_mode=Control.FOCUS_NONE
@@ -190,18 +195,18 @@ func identity_badge():
 	for state in ["normal","hover","pressed"]:
 		var s=StyleBoxFlat.new()
 		s.set_corner_radius_all(23)
-		s.bg_color=Color(0.05,0.13,0.29,0.80) if state=="normal" else Color(0.10,0.21,0.42,0.92)
-		s.border_color=Color("52edcd")
-		s.border_width_bottom=2
+		s.bg_color=Color(0,0,0,0) if state=="normal" else Color(0.10,0.21,0.42,0.20 if state=="hover" else 0.32)
+		s.border_color=Color(0,0,0,0)
 		b.add_theme_stylebox_override(state,s)
 	b.pressed.connect(func(): sound.play(chosen,"ui"))
 	b.pressed.connect(setup.bind(false))
 	panel.add_child(b)
 
-# 玩家档案：ID + 头像 + 联机服务器。首次启动强制进入（first=true），之后可从菜单徽章随时改。
+# 玩家档案：首次启动只要求 ID + 头像（不出现联机服务器）；之后从菜单徽章重新打开时才带服务器一栏。
 func setup(first=false):
 	clear_panel()
 	mode="setup"
+	setup_first=first
 	warm_e=-1
 	board=false
 	training=null
@@ -224,14 +229,16 @@ func setup(first=false):
 		b.size=Vector2(56,56)
 		b.pressed.connect(pick_avatar.bind(i))
 		panel.add_child(b)
-	server_field=LineEdit.new()
-	server_field.position=Vector2(400,490)
-	server_field.size=Vector2(600,52)
-	server_field.text=profile.server
-	server_field.placeholder_text="留空则只能用 IP 直连"
-	server_field.virtual_keyboard_type=LineEdit.KEYBOARD_TYPE_URL
-	server_field.add_theme_font_size_override("font_size",22)
-	panel.add_child(server_field)
+	button("上传头像",352,438,200,48,MINT,open_avatar_picker)
+	if not first:
+		server_field=LineEdit.new()
+		server_field.position=Vector2(400,494)
+		server_field.size=Vector2(600,52)
+		server_field.text=profile.server
+		server_field.placeholder_text="留空则只能用 IP 直连"
+		server_field.virtual_keyboard_type=LineEdit.KEYBOARD_TYPE_URL
+		server_field.add_theme_font_size_override("font_size",22)
+		panel.add_child(server_field)
 	setup_notice=Label.new()
 	setup_notice.position=Vector2(300,556)
 	setup_notice.size=Vector2(700,26)
@@ -246,7 +253,29 @@ func setup(first=false):
 
 func pick_avatar(i):
 	profile.avatar=i
+	profile.custom=false
+	profile.save()
+	forget_custom()
 	sound.play(chosen,"ui")
+
+# 从本地磁盘挑一张图片做头像：居中裁方、缩到 256、抠成圆形，存进 user://。
+func open_avatar_picker():
+	var d=FileDialog.new()
+	d.title="选择头像图片"
+	d.file_mode=FileDialog.FILE_MODE_OPEN_FILE
+	d.access=FileDialog.ACCESS_FILESYSTEM
+	d.filters=PackedStringArray(["*.png ; PNG 图片","*.jpg, *.jpeg ; JPEG 图片","*.webp ; WebP 图片","*.bmp ; BMP 图片"])
+	d.size=Vector2i(880,560)
+	d.file_selected.connect(func(path):
+		if profile.set_avatar_from(path):
+			forget_custom()
+			if setup_notice: setup_notice.text="头像已更新，保存后其他人也能看到你的 ID"
+			sound.play(chosen,"ui")
+		elif setup_notice: setup_notice.text="这张图片读不出来，换一张 PNG / JPG 试试")
+	d.canceled.connect(func(): d.queue_free())
+	d.close_requested.connect(func(): d.queue_free())
+	add_child(d)
+	d.popup_centered()
 
 func apply_setup():
 	var id=Profile.clean(id_field.text)
@@ -255,7 +284,7 @@ func apply_setup():
 		id_field.grab_focus()
 		return
 	profile.id=id
-	profile.server=server_field.text.strip_edges()
+	if server_field: profile.server=server_field.text.strip_edges()
 	profile.save()
 	server_ip=profile.server
 	menu()
@@ -272,9 +301,21 @@ func audio_button():
 	var b=button("",32,28,150,46,INK,func():pass)
 	b.text=["声音  开","仅音效","静音"][audio_state]
 	b.pressed.connect(func():
-		audio_state=(audio_state+1)%3
-		b.text=["声音  开","仅音效","静音"][audio_state]
-		sound.set_levels(0.8 if audio_state==0 else 0.0,0.0 if audio_state==2 else 0.9))
+		cycle_audio()
+		b.text=["声音  开","仅音效","静音"][audio_state])
+
+func audio_text():
+	return ["声音  开","仅音效","静音"][audio_state]
+
+# 三态音频（开 / 仅音效 / 静音）叠加两路音量，全部存进本机档案。
+func sync_audio():
+	sound.set_levels(0.0 if audio_state>=1 else profile.music_vol, 0.0 if audio_state==2 else profile.sfx_vol)
+
+func cycle_audio():
+	audio_state=(audio_state+1)%3
+	profile.audio_state=audio_state
+	profile.save()
+	sync_audio()
 
 func select_screen(path):
 	if mode=="menu": server_ip=address.text.strip_edges()
@@ -564,7 +605,11 @@ func start():
 	pool.erase(chosen)
 	pool.shuffle()
 	var ids=[]
-	for i in 6: ids.append(int(picks[i]) if picks.has(i) else int(pool.pop_back()))
+	# 自己的席位必须是选中的角色；此前这里统一从随机池里取，导致快速试玩进场景变成随机角色。
+	for i in 6:
+		if picks.has(i): ids.append(int(picks[i]))
+		elif i==0 or i==me: ids.append(chosen)
+		else: ids.append(int(pool.pop_back()))
 	if "--demo" in args: ids=[13,6,4,1,0,8]
 	game=Battle.new(ids)
 	if "--smoke" in args: game.left=8
@@ -614,7 +659,7 @@ func over_button():
 	return get_viewport().gui_get_hovered_control()!=null
 
 func open_board():
-	if board or mode not in ["play","training"]: return
+	if board or paused or mode not in ["play","training"]: return
 	board=true
 	stick=Vector2.ZERO
 	pending=0
@@ -653,6 +698,88 @@ func close_board():
 func toggle_board():
 	if board: close_board()
 	else: open_board()
+
+# ── Esc 暂停面板 ─────────────────────────────────────────
+# 对局与训练场按 Esc 只弹面板，不再直接退回主界面；面板里能给声音、回主界面或退出程序。
+var pause_nodes=[]
+
+func toggle_pause():
+	if paused: close_pause()
+	else: open_pause()
+
+func open_pause():
+	if paused or mode not in ["play","training"]: return
+	if board: close_board()
+	paused=true
+	stick=Vector2.ZERO
+	pending=0
+	joystick=-1
+	fingers.clear()
+	for c in panel.get_children():
+		if c is BaseButton:
+			c.set_meta("pause_hidden",c.visible)
+			c.visible=false
+			c.disabled=true
+	pause_menu()
+	sound.play(chosen,"ui")
+
+func close_pause():
+	if not paused: return
+	paused=false
+	for n in pause_nodes:
+		if is_instance_valid(n):
+			panel.remove_child(n)
+			n.queue_free()
+	pause_nodes.clear()
+	for c in panel.get_children():
+		if c.has_meta("pause_hidden"):
+			c.visible=c.get_meta("pause_hidden")
+			c.disabled=false
+			c.remove_meta("pause_hidden")
+	stick=Vector2.ZERO
+	pending=0
+	sound.play(chosen,"ui")
+
+func pause_menu():
+	var back=button("回 到 游 戏",470,228,340,58,GOLD,close_pause)
+	pause_nodes.append(back)
+	var muted=button("声音："+["开","仅音效","静音"][audio_state],470,298,340,50,MINT,func():pass)
+	muted.pressed.connect(func():
+		cycle_audio()
+		muted.text="声音："+["开","仅音效","静音"][audio_state])
+	pause_nodes.append(muted)
+	var music=HSlider.new()
+	music.position=Vector2(472,392)
+	music.size=Vector2(336,26)
+	music.min_value=0.0
+	music.max_value=1.0
+	music.step=0.05
+	music.value=profile.music_vol
+	music.value_changed.connect(func(v):
+		profile.music_vol=v
+		sync_audio()
+		profile.save())
+	panel.add_child(music)
+	pause_nodes.append(music)
+	var sfx=HSlider.new()
+	sfx.position=Vector2(472,452)
+	sfx.size=Vector2(336,26)
+	sfx.min_value=0.0
+	sfx.max_value=1.0
+	sfx.step=0.05
+	sfx.value=profile.sfx_vol
+	sfx.value_changed.connect(func(v):
+		profile.sfx_vol=v
+		sync_audio()
+		profile.save())
+	panel.add_child(sfx)
+	pause_nodes.append(sfx)
+	var quit_match=button("退出对局（回主界面）",470,490,340,50,BLUE,func():
+		close_pause()
+		leave())
+	pause_nodes.append(quit_match)
+	var quit_game=button("退出游戏",470,548,340,50,INK,func(): shutdown())
+	pause_nodes.append(quit_game)
 
 func warm_tick(dt):
 	var was=warm_e
@@ -801,8 +928,10 @@ func _input(e):
 		return
 	if e.is_action_pressed("back") and mode!="menu":
 		if board: close_board()
+		elif mode in ["play","training"]: toggle_pause()
 		else: leave()
 		return
+	if paused: return
 	if mode not in ["play","training"]: return
 	if e is InputEventScreenTouch:
 		touch=true
@@ -955,6 +1084,7 @@ func venue_cues():
 				sound.play(0,"mud",pan)
 
 func _physics_process(dt):
+	if paused: return
 	if join_timeout>0:
 		join_timeout-=dt
 		if join_timeout<=0: leave("连接超时，请检查房主 IP")
