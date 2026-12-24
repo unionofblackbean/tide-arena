@@ -12,10 +12,10 @@ Environment=GAME_DIR=/opt/tide-arena
 Environment=ROOM_PORT_BASE=27700
 Environment=ROOM_MAX=24
 Environment=ROOM_IDLE=900
-Environment=ROOM_AUTO=6
-Environment=BIND=127.0.0.1
+Environment=BIND=0.0.0.0
 Environment=LISTEN_PORT=8080
 Environment=ROOM_LOG_DIR=/tmp
+EnvironmentFile=-/opt/tide-arena/deploy.env
 ExecStart=/usr/bin/python3 /opt/tide-arena/lobby_server.py
 Restart=always
 RestartSec=3

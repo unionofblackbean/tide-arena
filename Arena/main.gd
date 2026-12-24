@@ -4,19 +4,28 @@ const PORT=27641
 # slots: peer_id -> 房间席位（0/2/4 红队，1/3/5 蓝队）；picks: 席位 -> 英雄
 var slots={1:0}
 var picks={}
+var pick_ready={}
 var names={}
 var avatars={}
 var route=0
-var server_ip=""
 var id_field=null
 var setup_notice=null
 var room_notice=null
-var room_code=""
 var fill_ai=true
 var net_busy=false
 var auto_start=6
 var host_port=PORT
-var server_field=null
+var host_peer_id=1
+var is_room_host=false
+var code_field=null
+var join_notice=null
+var pick_confirm_btn=null
+var lobby_endpoint=""
+var lobby_request=0
+var round_id=0
+var mouse_attack=false
+var empty_time=0.0
+var idle_limit=900.0
 var sound=preload("res://sound.gd").new()
 var audio_state=0
 var heard=[]
@@ -31,7 +40,6 @@ var pending=0
 var fingers={}
 var args=OS.get_cmdline_user_args()
 var panel=Control.new()
-var address
 var notice
 var board_button=null
 var warm_beat=-1
@@ -67,17 +75,21 @@ func _ready():
 	multiplayer.peer_disconnected.connect(disconnected)
 	multiplayer.connected_to_server.connect(func():print("connected_to_server"))
 	multiplayer.server_disconnected.connect(host_left)
-	multiplayer.connection_failed.connect(func():leave("连接失败，请检查 IP 和网络"))
+	multiplayer.connection_failed.connect(func():leave("连接失败，请检查网络后重试"))
 	profile.load_all()
+	lobby_endpoint=profile.lobby
 	audio_state=profile.audio_state
 	sync_audio()
-	server_ip=profile.server
 	dedicated="--dedicated" in args
 	if "--port" in args and args.size()>args.find("--port")+1: host_port=int(args[args.find("--port")+1])
 	if "--auto" in args and args.size()>args.find("--auto")+1: auto_start=clampi(int(args[args.find("--auto")+1]),2,6)
+	if "--room-code" in args and args.size()>args.find("--room-code")+1: room_code=str(args[args.find("--room-code")+1]).strip_edges().to_upper()
+	if "--lobby" in args and args.size()>args.find("--lobby")+1: lobby_endpoint=args[args.find("--lobby")+1]
+	if "--idle" in args and args.size()>args.find("--idle")+1: idle_limit=maxf(1.,float(args[args.find("--idle")+1]))
 	# 命令行直接开局的场景（自动测试、录像、直连）不打断，其余情况首次启动必须先设定 ID 和头像。
 	var direct="--play" in args or "--train" in args or "--demo" in args or "--host" in args or "--join" in args
 	menu()
+	if "--room-code" in args and args.size()>args.find("--room-code")+1: room_code=str(args[args.find("--room-code")+1]).strip_edges().to_upper()
 	if not profile.has_id() and not direct and not dedicated: setup(true)
 	if "--pick" in args: select_screen(0)
 	if "--hero" in args: select_hero(clampi(int(args[args.find("--hero")+1]),0,R.DATA.size()-1))
@@ -112,6 +124,7 @@ func _notification(what):
 	# 窗口失焦时收起记分板，避免按住 Tab 时切窗导致面板常驻。
 	elif what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		if board: close_board()
+		clear_combat_input()
 
 func shutdown():
 	sound.silence()
@@ -131,10 +144,14 @@ func clear_panel():
 	board_button=null
 	pause_nodes.clear()
 	paused=false
+	clear_combat_input()
+
+func clear_combat_input():
 	fingers.clear()
 	stick=Vector2.ZERO
 	joystick=-1
 	pending=0
+	mouse_attack=false
 
 func button(title,x,y,w,h,tint,action):
 	var b=Button.new()
@@ -203,18 +220,15 @@ func menu():
 	identity_badge()
 	button("快速试玩   ▶",735,214,384,66,GOLD,select_screen.bind(0))
 	button("训练场",735,288,384,56,MINT,select_screen.bind(3))
-	button("在线房间",735,352,384,56,BLUE,online_rooms)
-	button("创建房间",735,416,384,56,BLUE,select_screen.bind(1))
-	address=LineEdit.new()
-	address.position=Vector2(735,480)
-	address.size=Vector2(233,52)
-	address.text=server_ip
-	address.placeholder_text="输入房主 IP"
-	address.virtual_keyboard_type=LineEdit.KEYBOARD_TYPE_DEFAULT
-	panel.add_child(address)
-	button("加入",982,480,137,52,BLUE,select_screen.bind(2))
+	button("加入房间",735,352,384,56,BLUE,join_code_screen)
+	button("创建房间",735,416,384,56,BLUE,create_room_online)
+	button("联机服务器",735,480,384,44,INK,server_screen)
 	notice=Label.new()
-	notice.position=Vector2(735,546)
+	notice.position=Vector2(735,531)
+	notice.size=Vector2(384,44)
+	notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	notice.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	notice.text=error_text
 	notice.add_theme_font_size_override("font_size",18)
 	notice.add_theme_color_override("font_color",Color("ffd76a"))
@@ -237,7 +251,7 @@ func identity_badge():
 	b.pressed.connect(setup.bind(false))
 	panel.add_child(b)
 
-# 玩家档案：首次启动只要求 ID + 头像（不出现联机服务器）；之后从菜单徽章重新打开时才带服务器一栏。
+# 玩家档案用于修改 ID 与头像。
 func setup(first=false):
 	clear_panel()
 	mode="setup"
@@ -265,15 +279,6 @@ func setup(first=false):
 		b.pressed.connect(pick_avatar.bind(i))
 		panel.add_child(b)
 	button("上传头像",352,438,200,48,MINT,open_avatar_picker)
-	if not first:
-		server_field=LineEdit.new()
-		server_field.position=Vector2(400,494)
-		server_field.size=Vector2(600,52)
-		server_field.text=profile.server
-		server_field.placeholder_text="留空则只能用 IP 直连"
-		server_field.virtual_keyboard_type=LineEdit.KEYBOARD_TYPE_URL
-		server_field.add_theme_font_size_override("font_size",22)
-		panel.add_child(server_field)
 	setup_notice=Label.new()
 	setup_notice.position=Vector2(300,556)
 	setup_notice.size=Vector2(700,26)
@@ -336,9 +341,7 @@ func apply_setup():
 		id_field.grab_focus()
 		return
 	profile.id=id
-	if server_field: profile.server=server_field.text.strip_edges()
 	profile.save()
-	server_ip=profile.server
 	menu()
 
 func identity_text():
@@ -369,15 +372,10 @@ func cycle_audio():
 	profile.save()
 	sync_audio()
 
-func select_screen(path):
-	if mode=="menu": server_ip=address.text.strip_edges()
-	if path==2 and not plausible_host(server_ip):
-		notice.text="请输入房主 IP 或域名"
-		return
-	route=path
+func build_pick_screen(label,action):
 	clear_panel()
 	mode="pick"
-	button("返回",42,28,115,52,INK,menu)
+	button("返回",42,28,115,52,INK,leave)
 	for i in R.DATA.size():
 		var b=Button.new()
 		b.flat=true
@@ -393,7 +391,23 @@ func select_screen(path):
 		b.size=Vector2(370,78)
 		b.pressed.connect(preview.bind(i))
 		panel.add_child(b)
-	button(["开始试玩","创建房间","加入房间","进入训练场"][route],861,613,348,69,GOLD,confirm_pick)
+	pick_confirm_btn=button(label,861,613,348,69,GOLD,confirm_pick)
+
+func select_screen(path):
+	route=path
+	online_pick=false
+	pick_locked=false
+	pick_confirm_btn=null
+	build_pick_screen(["开始试玩","创建房间","加入房间","进入训练场"][route],confirm_pick)
+	select_hero(chosen)
+
+# 房主开启对战后，房间里的所有玩家一起进入选角界面；顶部保留房间状态，底栏实时显示队友选择。
+func open_online_pick():
+	online_pick=true
+	pick_locked=false
+	route=4
+	pick_confirm_btn=null
+	build_pick_screen("确定选择",confirm_pick)
 	select_hero(chosen)
 
 func select_hero(id):
@@ -402,6 +416,11 @@ func select_hero(id):
 	sound.play(id,"ui")
 	sound.speech.stop()
 	sound.say(id,"pick")
+	if online_pick and not pick_locked:
+		if me>=0 and me<online_picks.size(): online_picks[me]=id
+		if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
+			pick_update_rpc.rpc_id(1,id)
+		queue_redraw()
 
 func preview(i):
 	sound.say(chosen,["a","e","q"][i])
@@ -410,23 +429,46 @@ func preview(i):
 	sound.play(chosen,["a","e","q"][i])
 
 func confirm_pick():
+	if online_pick:
+		if pick_locked: return
+		pick_locked=true
+		if pick_confirm_btn and is_instance_valid(pick_confirm_btn):
+			pick_confirm_btn.text="已锁定"
+			pick_confirm_btn.disabled=true
+		if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
+			pick_ready_rpc.rpc_id(1,chosen)
+		return
 	if route==0: start()
-	elif route==1: host()
+	elif route==1: create_room_online()
+	elif route==2: join_code_screen()
 	elif route==3: start_training()
-	else: join_room()
 
 func leave(reason=""):
+	lobby_request+=1
+	net_busy=false
 	picks.clear()
+	pick_ready.clear()
 	names.clear()
 	avatars.clear()
 	room.clear()
 	room_code=""
 	fill_ai=true
 	join_timeout=0
+	online_pick=false
+	pick_locked=false
+	online_picks.clear()
+	online_locked.clear()
+	is_room_host=false
+	host_peer_id=1
+	code_field=null
+	join_notice=null
+	pick_confirm_btn=null
 
 	multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
 	slots={1:0}
+	picks.clear()
+	pick_ready.clear()
 	me=0
 	last_frame=-1
 	error_text=reason
@@ -441,20 +483,28 @@ func host(port=PORT):
 		leave("开房失败，端口可能已被占用")
 		return
 	multiplayer.multiplayer_peer=peer
+	if dedicated: print("TAL_READY ",room_code)
 	clear_panel()
 	mode="lobby"
 	fill_ai=true
 	picks.clear()
+	pick_ready.clear()
 	names.clear()
 	avatars.clear()
 	if dedicated:
 		slots={}
 		me=0
+		host_peer_id=0
+		is_room_host=false
 	else:
 		slots={1:0}
+		host_peer_id=1
+		is_room_host=true
 		picks[0]=chosen
 		names[1]=net_id()
 		avatars[1]=profile.avatar
+	online_pick=false
+	pick_locked=false
 	publish_room()
 
 # 组队房间：返回、每个席位下方的换位按钮、房主可切换的 AI 补位与开始按钮。
@@ -481,7 +531,7 @@ func lobby_buttons(startable):
 				room_button("已入座",rect,false,func():pass,false,seat)
 	if startable:
 		button("AI补位  " + ("开启" if fill_ai else "关闭"),126,562,206,46,MINT if fill_ai else Color("3b5580"),toggle_fill_ai)
-		button("开始对战",940,558,208,54,GOLD,start)
+		button("开始对战",940,558,208,54,GOLD,lobby_start)
 		room_notice=Label.new()
 		room_notice.position=Vector2(346,566)
 		room_notice.size=Vector2(570,38)
@@ -502,18 +552,154 @@ func lobby_buttons(startable):
 		room_notice.text=room_hint()
 		panel.add_child(room_notice)
 
-func room_hint():
-	if dedicated: return "满员后自动开始 · 空位由 AI 补齐"
-	if mode=="waiting": return "等待房主开始 · AI 补位" + ("开启" if fill_ai else "关闭")
-	if slots.size()>=6: return "已满员，可以开始对战"
-	if fill_ai: return "空位将由 AI 补齐 · 可直接开始"
-	return "AI 补位已关闭 · 还需 %d 名玩家"%(6-slots.size())
+func can_host_room():
+	return is_room_host and mode in ["lobby","waiting"]
 
-# 房主决定是否让 AI 在开局时补齐空位；开关随房间名单一起同步给所有客户端。
+func room_player_count():
+	if multiplayer.is_server(): return slots.size()
+	return room.size()
+
+func room_hint():
+	if dedicated and not is_room_host: return "房间已开启 · 等待房主开始"
+	if mode=="waiting" and room.is_empty(): return "正在连接房间…"
+	if not is_room_host:
+		if mode=="waiting": return "等待房主开始 · AI 补位" + ("开启" if fill_ai else "关闭")
+		return "等待房主开始 · AI 补位" + ("开启" if fill_ai else "关闭")
+	var n=room_player_count()
+	if n>=6: return "已满员，可以开始对战"
+	if fill_ai: return "空位将由 AI 补齐 · 可直接开始"
+	return "AI 补位已关闭 · 还需 %d 名玩家"%(6-n)
+
+# 房主决定是否让 AI 在开局时补齐空位；开关随房间名单同步给所有客户端。
 func toggle_fill_ai():
-	if dedicated or not multiplayer.is_server() or mode!="lobby": return
+	if not can_host_room(): return
+	if multiplayer.is_server():
+		if dedicated: return
+		fill_ai=not fill_ai
+		publish_room()
+	elif multiplayer.has_multiplayer_peer():
+		toggle_fill_ai_rpc.rpc_id(1)
+
+@rpc("any_peer","call_remote","reliable")
+func toggle_fill_ai_rpc():
+	if not multiplayer.is_server() or not dedicated or mode!="lobby": return
+	if multiplayer.get_remote_sender_id()!=host_peer_id: return
 	fill_ai=not fill_ai
 	publish_room()
+
+# 房主点击「开始对战」：本地直连房主直接开打；线上房间通知独立服进入选角阶段。
+func lobby_start():
+	if not can_host_room(): return
+	var n=room_player_count()
+	if not fill_ai and n<6:
+		if room_notice:
+			room_notice.text="AI 补位已关闭：还需等待 %d 名玩家"%(6-n)
+			room_notice.add_theme_color_override("font_color",Color("ffd76a"))
+		return
+	if multiplayer.is_server():
+		if dedicated: return
+		start()
+	elif multiplayer.has_multiplayer_peer():
+		if room_notice: room_notice.text="正在进入角色选择…"
+		start_pick_rpc.rpc_id(1)
+
+@rpc("any_peer","call_remote","reliable")
+func start_pick_rpc():
+	if not multiplayer.is_server() or not dedicated or mode!="lobby": return
+	if multiplayer.get_remote_sender_id()!=host_peer_id: return
+	if not fill_ai and slots.size()<6: return
+	begin_online_pick()
+
+# 独立服切到选角阶段：所有真人客户端同时进入选角，清空正式选择，等待每个人锁定。
+func begin_online_pick():
+	if mode!="lobby" or not dedicated: return
+	mode="select"
+	picks.clear()
+	pick_ready={}
+	for i in 6: pick_ready[i]=false
+	for id in slots: pick_ready[int(slots[id])]=false
+	pick_begin.rpc()
+	broadcast_pick_state()
+	print("dedicated pick phase ",room_code)
+
+@rpc("authority","call_remote","reliable")
+func pick_begin():
+	if multiplayer.is_server(): return
+	if mode in ["lobby","waiting","pick","end"]:
+		open_online_pick()
+
+func broadcast_pick_state():
+	if not multiplayer.is_server(): return
+	var heroes=[]
+	var ready=[]
+	for i in 6:
+		heroes.append(int(picks.get(i,-1)))
+		ready.append(bool(pick_ready.get(i,false)))
+	pick_sync.rpc(heroes,ready)
+
+@rpc("authority","call_remote","reliable")
+func pick_sync(heroes:Array,ready:Array):
+	online_picks=heroes
+	online_locked=ready
+	var seat=me
+	var uid=multiplayer.get_unique_id()
+	for e in room:
+		if int(e[4])==uid: seat=int(e[0])
+	if seat>=0 and seat<ready.size() and bool(ready[seat]):
+		pick_locked=true
+		if pick_confirm_btn and is_instance_valid(pick_confirm_btn):
+			pick_confirm_btn.text="已锁定"
+			pick_confirm_btn.disabled=true
+	queue_redraw()
+
+@rpc("any_peer","call_remote","reliable")
+func pick_update_rpc(hero:int):
+	if not multiplayer.is_server() or mode!="select": return
+	var id=multiplayer.get_remote_sender_id()
+	if not slots.has(id) or hero<0 or hero>=R.DATA.size(): return
+	var seat=int(slots[id])
+	if bool(pick_ready.get(seat,false)): return
+	picks[seat]=hero
+	broadcast_pick_state()
+
+@rpc("any_peer","call_remote","reliable")
+func pick_ready_rpc(hero:int):
+	if not multiplayer.is_server() or mode!="select": return
+	var id=multiplayer.get_remote_sender_id()
+	if not slots.has(id) or hero<0 or hero>=R.DATA.size(): return
+	var seat=int(slots[id])
+	picks[seat]=hero
+	pick_ready[seat]=true
+	broadcast_pick_state()
+	if all_humans_ready(): start_from_pick()
+
+func all_humans_ready():
+	if slots.is_empty(): return false
+	for id in slots:
+		if not bool(pick_ready.get(int(slots[id]),false)): return false
+	return true
+
+# 所有真人锁定后，独立服按选角结果补足 AI 并真正开局。
+func start_from_pick():
+	if not dedicated or mode!="select": return
+	var used=[]
+	for s in 6:
+		if picks.has(s) and int(picks[s])>=0: used.append(int(picks[s]))
+	var pool=range(R.DATA.size())
+	for h in used: pool.erase(h)
+	pool.shuffle()
+	var ids=[]
+	for i in 6:
+		if picks.has(i) and int(picks[i])>=0: ids.append(int(picks[i]))
+		else: ids.append(int(pool.pop_back()))
+	game=Battle.new(ids)
+	if "--smoke" in args: game.left=8
+	round_id+=1
+	for id in slots:
+		game.players[int(slots[id])].bot=false
+		if id!=1: begin.rpc_id(id,int(slots[id]),ids,true,round_id)
+	print("dedicated match start ",room_code," ",ids)
+	begin(0,ids,true,round_id)
 
 func sit_seat(seat):
 	if mode not in ["lobby","waiting"]: return
@@ -524,45 +710,193 @@ func sit_seat(seat):
 func sit_rpc(seat:int):
 	if multiplayer.is_server(): move_peer_to(multiplayer.get_remote_sender_id(),seat)
 
-# 指定席位的入座/换位：只能去空席位，原来席位的英雄选择跟随玩家一起迁移。
+# 指定席位的入座/换位：只能去空席位，原来已选的英雄跟随玩家一起迁移。
 func move_peer_to(peer,seat:int):
 	if not slots.has(peer): return
+	if mode!="lobby": return
 	if seat<0 or seat>=6: return
 	if slots.values().has(seat): return
 	var cur=int(slots[peer])
 	if cur==seat: return
-	var hero=int(picks.get(cur,chosen))
 	slots[peer]=seat
-	picks.erase(cur)
-	picks[seat]=hero
+	if picks.has(cur):
+		picks[seat]=picks[cur]
+		picks.erase(cur)
+	if pick_ready.has(cur):
+		pick_ready[seat]=pick_ready[cur]
+		pick_ready.erase(cur)
 	if peer==1: me=seat
 	else: registered.rpc_id(peer,seat)
 	publish_room()
 
+# 兼容旧命令行/本地测试：仍支持 --join 直连指定 IP；正常联机界面不再暴露手动 IP。
 func join_room(host="",port=0):
-	var ip=host if host!="" else server_ip
-	var use_port=port if port>0 else PORT
+	var ip=host
 	if "--join" in args:
 		ip=args[args.find("--join")+1] if args.size()>args.find("--join")+1 else "127.0.0.1"
 	if ip.is_empty():
-		if notice: notice.text="请先填写房主 IP 或在档案里设置联机服务器"
+		if notice: notice.text="缺少房间服务器地址"
 		return
-	var host_ip=resolve_host(ip)
+	room_code=""
+	join_room_server(ip,port if port>0 else PORT)
+
+func join_room_server(address,port):
+	var host_ip=resolve_host(address)
 	if host_ip.is_empty():
-		if notice: notice.text="无法解析服务器地址"
+		leave("无法解析房间服务器地址")
 		return
 	var peer=ENetMultiplayerPeer.new()
-	if peer.create_client(host_ip,use_port)!=OK:
+	if peer.create_client(host_ip,port)!=OK:
 		leave("无法创建连接")
 		return
 	multiplayer.multiplayer_peer=peer
+	is_room_host=false
 	clear_panel()
 	mode="waiting"
-	join_timeout=10
+	join_timeout=12
 	room.clear()
 	fill_ai=true
 	lobby_buttons(false)
-	if room_notice: room_notice.text="正在连接…"
+	if room_notice: room_notice.text="正在连接房间…"
+
+func server_screen(next:Callable=Callable()):
+	clear_panel()
+	mode="server"
+	button("返回",40,40,120,48,BLUE,menu)
+	var field=LineEdit.new()
+	field.position=Vector2(382,299)
+	field.size=Vector2(516,62)
+	field.placeholder_text="例如 example.com:8080"
+	field.text=lobby_endpoint
+	field.max_length=256
+	field.virtual_keyboard_type=LineEdit.KEYBOARD_TYPE_URL
+	field.add_theme_font_size_override("font_size",24)
+	panel.add_child(field)
+	var hint=Label.new()
+	hint.position=Vector2(382,381)
+	hint.size=Vector2(516,42)
+	hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	hint.add_theme_color_override("font_color",Color("ffd76a"))
+	panel.add_child(hint)
+	var save_address=func():
+		var endpoint=field.text.strip_edges()
+		if endpoint.is_empty() and next.is_valid():
+			hint.text="请填写联机服务器地址"
+			field.grab_focus()
+			return
+		if not endpoint.is_empty() and Net.address(endpoint).is_empty():
+			hint.text="请输入主机地址或 主机:端口"
+			field.grab_focus()
+			return
+		profile.lobby=endpoint
+		profile.save()
+		lobby_endpoint=endpoint
+		error_text=""
+		menu()
+		if next.is_valid(): next.call()
+	button("保存",382,436,516,58,GOLD,save_address)
+	field.text_submitted.connect(func(_text): save_address.call())
+	field.grab_focus()
+
+# 已填写服务器地址后，加入房间只需输入 6 位房间码。
+func join_code_screen():
+	if Net.address(lobby_endpoint).is_empty():
+		server_screen(join_code_screen)
+		return
+	clear_panel()
+	mode="join_code"
+	warm_e=-1
+	board=false
+	training=null
+	sound.music("menu")
+	button("返回",40,40,120,48,BLUE,menu)
+	code_field=LineEdit.new()
+	code_field.position=Vector2(382,330)
+	code_field.size=Vector2(516,70)
+	code_field.max_length=6
+	code_field.alignment=HORIZONTAL_ALIGNMENT_CENTER
+	code_field.placeholder_text="例如 A1B2C3"
+	code_field.virtual_keyboard_type=LineEdit.KEYBOARD_TYPE_DEFAULT
+	code_field.add_theme_font_size_override("font_size",36)
+	code_field.add_theme_color_override("font_color",Color.WHITE)
+	code_field.add_theme_color_override("font_placeholder_color",Color("5d7fae"))
+	code_field.add_theme_color_override("caret_color",MINT)
+	for state in ["normal","focus"]:
+		var sb=StyleBoxFlat.new()
+		sb.bg_color=Color("0f2b56")
+		sb.set_corner_radius_all(16)
+		sb.border_color=Color("3b75c4") if state=="normal" else MINT
+		sb.set_border_width_all(2 if state=="normal" else 3)
+		code_field.add_theme_stylebox_override(state,sb)
+	code_field.text_changed.connect(func(t):
+		var up=t.to_upper()
+		var clean=""
+		for k in up.length():
+			var c=up.unicode_at(k)
+			if (c>=48 and c<=57) or (c>=65 and c<=90): clean+=String.chr(c)
+		if clean!=t:
+			code_field.text=clean
+			code_field.caret_column=clean.length()
+		if join_notice: join_notice.text="")
+	code_field.text_submitted.connect(func(_t): request_join_room(code_field.text))
+	panel.add_child(code_field)
+	join_notice=Label.new()
+	join_notice.position=Vector2(350,516)
+	join_notice.size=Vector2(580,28)
+	join_notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	join_notice.add_theme_font_size_override("font_size",17)
+	join_notice.add_theme_color_override("font_color",Color("ffd76a"))
+	join_notice.text=""
+	panel.add_child(join_notice)
+	button("加入房间",382,452,516,58,GOLD,func(): request_join_room(code_field.text))
+	code_field.focus_entered.connect(func():
+		if join_notice: join_notice.text="")
+	code_field.grab_focus()
+
+func valid_room_code(code):
+	if code.length()!=6: return false
+	for k in code.length():
+		var c=code.unicode_at(k)
+		if not ((c>=48 and c<=57) or (c>=65 and c<=70)): return false
+	return true
+
+func request_join_room(raw):
+	var code=str(raw).strip_edges().to_upper()
+	if not valid_room_code(code):
+		join_notice.text="请输入 6 位房间码（0–9、A–F）"
+		return
+	online_room_request(Net.JOIN,code)
+
+func create_room_online():
+	if net_busy: return
+	if not profile.has_id():
+		setup(true)
+		return
+	if Net.address(lobby_endpoint).is_empty():
+		server_screen(create_room_online)
+		return
+	online_room_request(Net.CREATE,"")
+
+func online_room_request(operation,code):
+	if net_busy: return
+	var label=notice if operation==Net.CREATE else join_notice
+	if not is_instance_valid(label): return
+	net_busy=true
+	lobby_request+=1
+	var request_id=lobby_request
+	var screen_mode=mode
+	label.text="正在创建房间…" if operation==Net.CREATE else "正在查找房间 %s…"%code
+	var reply=await Net.request(get_tree(),lobby_endpoint,operation,code)
+	if request_id!=lobby_request: return
+	net_busy=false
+	if mode!=screen_mode or not is_instance_valid(label): return
+	match reply.status:
+		Net.OK_ROOM:
+			room_code=reply.code
+			join_room_server(reply.host,reply.port)
+		Net.NOT_FOUND: label.text="房间码 %s 不存在或房间已过期"%code
+		Net.BUSY: label.text="服务器暂时无法分配房间，请稍后再试"
+		_: label.text="联机服务器连接失败，请检查网络或确认游戏与服务器版本一致"
 
 # 允许填域名：先做一次 DNS 解析，再交给 ENet 直连。
 func plausible_host(h):
@@ -574,42 +908,10 @@ func resolve_host(host):
 	if host.is_valid_ip_address(): return host
 	var out=IP.resolve_hostname(host,IP.TYPE_ANY)
 	for a in out:
+		if str(a).is_valid_ip_address() and not str(a).contains(":"): return str(a)
+	for a in out:
 		if str(a).is_valid_ip_address(): return str(a)
 	return ""
-
-# 在线房间：向大厅服务申请一个独立服房间，拿到端口后直连那台独立服。
-func online_rooms():
-	if net_busy: return
-	var base=Net.base(profile.server)
-	if base.is_empty():
-		notice.text="请先点左上角头像，在档案里填写联机服务器"
-		return
-	if not profile.has_id(): setup(true)
-	net_busy=true
-	notice.text="正在向服务器申请房间…"
-	var req=HTTPRequest.new()
-	add_child(req)
-	req.request_completed.connect(func(result,code,_h,body): online_done(result,code,body,req))
-	if req.request(base+"/api/rooms",["Content-Type: application/json"],HTTPClient.METHOD_POST,"{}")!=OK:
-		net_busy=false
-		notice.text="无法连接联机服务器"
-		req.queue_free()
-
-func online_done(result,code,body,req):
-	if is_instance_valid(req): req.queue_free()
-	net_busy=false
-	if result!=HTTPRequest.RESULT_SUCCESS or code!=200:
-		notice.text="服务器没有分配房间（%d），请稍后重试"%code
-		return
-	var data=JSON.parse_string(body.get_string_from_utf8())
-	if typeof(data)!=TYPE_DICTIONARY or not data.has("port"):
-		notice.text="服务器返回格式不正确"
-		return
-	var port=int(data["port"])
-	var host=Net.host_of(profile.server)
-	if host.is_empty(): host=server_ip
-	notice.text="房间已创建，正在进入…"
-	join_room(host,port)
 
 func connected(id):
 	print("peer_connected ",id)
@@ -627,9 +929,16 @@ func register(hero:int,pid:String="",pavatar:int=0):
 			slots[id]=i
 			names[id]=Profile.clean(pid)
 			avatars[id]=clampi(pavatar,0,R.DATA.size()-1)
-			picks[i]=hero
+			if dedicated:
+				# 独立服：房主是第一个进房间的真人；进房阶段不提交英雄，等房主开始后再统一选角。
+				if host_peer_id==0: host_peer_id=id
+				if mode=="play": picks[i]=hero
+				elif mode=="select": pick_ready[i]=false
+			else:
+				picks[i]=hero
 			registered.rpc_id(id,i)
 			if mode=="play":
+				if not picks.has(i): picks[i]=hero
 				var old=game.players[i]
 				var fresh=game.dict_player(i,hero)
 				for k in ["k","d","a","damage","p"]: fresh[k]=old[k]
@@ -639,8 +948,11 @@ func register(hero:int,pid:String="",pavatar:int=0):
 				game.shots=game.shots.filter(func(s):return s[2]!=i)
 				game.players[i].bot=false
 				# 迟到玩家：房主还在开场则按剩余进度对齐倒计时；已开打则不重播开场，直接进入实战。
-				begin.rpc_id(id,i,game.players.map(func(p):return p.hero),warming())
+				begin.rpc_id(id,i,game.players.map(func(p):return p.hero),warming(),round_id)
 			publish_room()
+			if dedicated and mode=="select":
+				pick_begin.rpc_id(id)
+				broadcast_pick_state()
 			return
 
 @rpc("authority","call_remote","reliable")
@@ -649,27 +961,31 @@ func registered(seat:int):
 	join_timeout=0
 	if room_notice: room_notice.text=room_hint()
 
-# 房间名单：席位 0/2/4 是红队，1/3/5 是蓝队；空位由机器人补齐（房主可关闭 AI 补位，关闭时需六人满员才可开局）。
+# 房间名单：席位 0/2/4 是红队，1/3/5 是蓝队；进房时尚未选角则英雄字段为 -1，显示「待选角色」。
 func publish_room():
 	if not multiplayer.is_server(): return
 	var list=[]
 	for id in slots:
 		var seat=int(slots[id])
-		list.append([seat,str(names.get(id,"")),int(avatars.get(id,0)),int(picks.get(seat,chosen)),int(id)])
+		list.append([seat,str(names.get(id,"")),int(avatars.get(id,0)),int(picks.get(seat,-1)),int(id)])
 	list.sort_custom(func(a,b):return a[0]<b[0])
 	room=list
-	if multiplayer.multiplayer_peer is ENetMultiplayerPeer: room_sync.rpc(list,fill_ai)
-	room_sync(list,fill_ai)
+	if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+		room_sync.rpc(list,fill_ai,room_code,host_peer_id)
+	room_sync(list,fill_ai,room_code,host_peer_id)
 
 @rpc("authority","call_remote","reliable")
-func room_sync(list:Array,fill_ai_state:bool):
+func room_sync(list:Array,fill_ai_state:bool,code:String="",host_peer:int=1):
 	room=list
 	fill_ai=fill_ai_state
+	room_code=code
+	host_peer_id=host_peer
 	var uid=multiplayer.get_unique_id()
 	for e in list:
 		if int(e[4])==uid: me=int(e[0])
+	is_room_host=(uid==host_peer_id)
 	if mode=="lobby" or mode=="waiting":
-		lobby_buttons(multiplayer.is_server() and not dedicated)
+		lobby_buttons(can_host_room())
 
 # 保留原有「换队伍」接口：真正落座走统一的 move_peer_to。
 func switch_team():
@@ -694,13 +1010,33 @@ func move_peer(peer):
 func disconnected(id):
 	print("peer_disconnected ",id)
 	if slots.has(id):
-		var i=slots[id]
+		var i=int(slots[id])
 		slots.erase(id)
 		names.erase(id)
 		avatars.erase(id)
 		picks.erase(i)
+		pick_ready.erase(i)
 		if game.players.size()>i: game.players[i].bot=true
 		inputs[i]=[Vector2.ZERO,Vector2.ZERO,0]
+		# 独立服房主离场时把房主权限顺延给仍在房间里的下一位玩家。
+		if dedicated and id==host_peer_id:
+			host_peer_id=0
+			for p in slots:
+				if int(p)>1:
+					host_peer_id=int(p)
+					break
+		if dedicated and mode=="select":
+			if slots.is_empty():
+				mode="lobby"
+				picks.clear()
+				pick_ready.clear()
+				online_pick=false
+				publish_room()
+				return
+			publish_room()
+			broadcast_pick_state()
+			if all_humans_ready(): start_from_pick()
+			return
 		publish_room()
 
 func start():
@@ -723,10 +1059,11 @@ func start():
 	if "--demo" in args: ids=[13,6,4,1,0,8]
 	game=Battle.new(ids)
 	if "--smoke" in args: game.left=8
+	round_id+=1
 	for id in slots:
 		game.players[slots[id]].bot=false
-		if id!=1: begin.rpc_id(id,slots[id],ids,true)
-	begin(0 if not dedicated else 0,ids,true)
+		if id!=1: begin.rpc_id(id,slots[id],ids,true,round_id)
+	begin(int(slots.get(1,0)),ids,true,round_id)
 
 
 const Training=preload("res://training.gd")
@@ -773,6 +1110,7 @@ func open_board():
 	board=true
 	stick=Vector2.ZERO
 	pending=0
+	mouse_attack=false
 	joystick=-1
 	fingers.clear()
 	# 面板期间隔离下层 GUI：原有按钮全部隐藏并禁用，只保留记分板自己的关闭键。
@@ -802,6 +1140,7 @@ func close_board():
 			c.remove_meta("board_hidden")
 	stick=Vector2.ZERO
 	pending=0
+	mouse_attack=false
 	joystick=-1
 	fingers.clear()
 
@@ -823,6 +1162,7 @@ func open_pause():
 	paused=true
 	stick=Vector2.ZERO
 	pending=0
+	mouse_attack=false
 	joystick=-1
 	fingers.clear()
 	for c in panel.get_children():
@@ -897,7 +1237,7 @@ func warm_tick(dt):
 	if multiplayer.is_server() or warm_e<WARM_FIGHT-0.12 or warm_e>=WARM_FIGHT:
 		warm_e+=dt
 	if was<WARM_FIGHT and warm_e>=WARM_FIGHT and multiplayer.is_server():
-		go.rpc()
+		go.rpc(round_id)
 	# 只在真正的倒计时阶段清零本地输入；开战后 warm_e 还要走完 0.65 秒的淡出尾巴，这期间不能再吞按键。
 	if warm_e<WARM_FIGHT:
 		pending=0
@@ -916,24 +1256,27 @@ func warm_tick(dt):
 		warm_send-=dt
 		if warm_send<=0.0:
 			warm_send=0.18
-			stage.rpc(roundi(warm_e*100))
+			stage.rpc(roundi(warm_e*100),round_id)
 	if warm_e>=WARM_TOTAL: warm_e=-1.0
 
 # 房主下发开场阶段，客户端据此对齐同一个倒计时进度（不越过开战线）。
 @rpc("authority","call_remote","unreliable_ordered")
-func stage(centi:int):
-	if mode!="play" or warm_e<0 or warm_e>=WARM_FIGHT: return
+func stage(centi:int,match_id:int):
+	if mode!="play" or match_id!=round_id or warm_e<0 or warm_e>=WARM_FIGHT: return
 	warm_e=maxf(warm_e,minf(centi*0.01,WARM_FIGHT-0.12))
 
 # 房主真正解除开场（可以出招）那一刻下发的可靠开战信号，客户端据此对齐到同一开战时刻。
 @rpc("authority","call_remote","reliable")
-func go():
-	if mode!="play" or warm_e<0 or warm_e>=WARM_FIGHT: return
+func go(match_id:int):
+	if mode!="play" or match_id!=round_id or warm_e<0 or warm_e>=WARM_FIGHT: return
 	warm_e=WARM_FIGHT
 
 @rpc("authority","call_remote","reliable")
-func begin(i:int,ids:Array,warm:bool):
-	if i!=0: game=Battle.new(ids)
+func begin(i:int,ids:Array,warm:bool,match_id:int):
+	round_id=match_id
+	last_frame=-1
+	# 独立服房主也可能坐在 0 号位：客户端无论席位都必须用开局名单重建 Battle。
+	if not multiplayer.is_server(): game=Battle.new(ids)
 	sound.music("play")
 	sound.play(ids[i],"spawn")
 	heard=[]
@@ -947,6 +1290,13 @@ func begin(i:int,ids:Array,warm:bool):
 	visual.clear()
 	join_timeout=0
 	me=i
+	# 客户端的 Battle 新建后默认全是机器人；按房间名单把真人席位恢复为可操控状态。
+	# 服务端房主/独立服已按真实席位设置过 bot，不能再按本机 begin 的 0 号参数覆盖。
+	if not multiplayer.is_server():
+		for e in room:
+			var seat=int(e[0])
+			if seat>=0 and seat<game.players.size(): game.players[seat].bot=false
+		if i>=0 and i<game.players.size(): game.players[i].bot=false
 	clear_panel()
 	mode="play"
 	frame=0
@@ -956,13 +1306,13 @@ func begin(i:int,ids:Array,warm:bool):
 	warm_beat=-1
 	warm_send=0.0
 	board=false
-	for k in 6: inputs[k]=[Vector2.ZERO,Vector2.ZERO,0]
+	reset_round_inputs()
 	exit_button=button("退出",1154,22,102,48,INK,leave)
 
 @rpc("any_peer","call_remote","unreliable_ordered")
-func submit(move:Vector2,aim:Vector2,mask:int):
+func submit(move:Vector2,aim:Vector2,mask:int,match_id:int):
 	var id=multiplayer.get_remote_sender_id()
-	if not multiplayer.is_server() or not slots.has(id) or mode!="play": return
+	if not multiplayer.is_server() or not slots.has(id) or mode!="play" or match_id!=round_id: return
 	# 开场阶段房主不接受任何操作，提前按下的键不会在开战时结算。
 	if warming(): return
 	if not move.is_finite() or not aim.is_finite() or move.length()>1.01 or aim.length()>1.01: return
@@ -971,8 +1321,8 @@ func submit(move:Vector2,aim:Vector2,mask:int):
 	stale[i]=0.0
 
 @rpc("authority","call_remote","unreliable_ordered")
-func receive(n:int,packet:PackedByteArray):
-	if n<=last_frame or mode!="play": return
+func receive(n:int,packet:PackedByteArray,match_id:int):
+	if n<=last_frame or mode!="play" or match_id!=round_id: return
 	var data=bytes_to_var(packet.decompress_dynamic(131072,FileAccess.COMPRESSION_DEFLATE))
 	last_frame=n
 	game.left=data[0]
@@ -992,44 +1342,61 @@ func receive(n:int,packet:PackedByteArray):
 	if game.left<=0: finish()
 
 @rpc("authority","call_remote","reliable")
-func result(n:int,data:PackedByteArray):
-	receive(n,data)
+func result(n:int,data:PackedByteArray,match_id:int):
+	receive(n,data,match_id)
 
 func finish():
 	close_board()
 	mode="end"
 	warm_e=-1
+	reset_round_inputs()
 	sound.music("end")
 	sound.play(mvp().hero,"win")
-	if multiplayer.is_server() and multiplayer.multiplayer_peer is ENetMultiplayerPeer:
-		multiplayer.multiplayer_peer.refuse_new_connections=true
 	clear_panel()
-	button("返回主界面",818,584,300,65,GOLD,leave)
+	var in_room=multiplayer.multiplayer_peer is ENetMultiplayerPeer
+	if in_room and multiplayer.is_server():
+		multiplayer.multiplayer_peer.refuse_new_connections=true
+	if not dedicated:
+		button("返回房间" if in_room else "返回主界面",818,584,300,65,GOLD,return_after_match)
 	if "--smoke" in args:
 		print("SCORES ",game.score(0)," ",game.score(1))
 		print("RESULT ",game.ranking().map(func(a):return [a.id,a.k,a.d,a.damage]))
-		get_tree().create_timer(1).timeout.connect(shutdown)
-	# 独立服打完一局后交还房间：松开拒连、清空席位，重新等下一批玩家进来。
-	if dedicated:
-		get_tree().create_timer(9.0).timeout.connect(dedicated_reset)
+		if not dedicated: get_tree().create_timer(1).timeout.connect(shutdown)
+	if dedicated: return_after_match()
 
-func dedicated_reset():
-	if not dedicated: return
-	if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
-		multiplayer.multiplayer_peer.refuse_new_connections=false
-	slots.clear()
-	names.clear()
-	avatars.clear()
-	picks.clear()
-	room.clear()
-	mode="lobby"
-	board=false
-	warm_e=-1
+func reset_round_inputs():
+	clear_combat_input()
+	for i in inputs.size():
+		inputs[i]=[Vector2.ZERO,Vector2.ZERO,0]
+		stale[i]=0.0
+
+func return_after_match():
+	if mode!="end": return
+	if not (multiplayer.multiplayer_peer is ENetMultiplayerPeer):
+		leave()
+		return
+	if multiplayer.multiplayer_peer.get_connection_status()!=MultiplayerPeer.CONNECTION_CONNECTED:
+		leave("房间连接已断开")
+		return
+	mode="lobby" if multiplayer.is_server() else "waiting"
+	online_pick=false
+	pick_locked=false
+	online_picks.clear()
+	online_locked.clear()
+	pick_confirm_btn=null
+	pick_ready.clear()
 	clear_panel()
-	publish_room()
-	print("dedicated room reset ",Time.get_ticks_msec())
+	sound.music("menu")
+	if multiplayer.is_server():
+		multiplayer.multiplayer_peer.refuse_new_connections=false
+		if dedicated: picks.clear()
+		publish_room()
+	else:
+		lobby_buttons(can_host_room())
 
 func _input(e):
+	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:
+		mouse_attack=false
 	# PC：按住 Tab 才显示记分板，松开就关；长按重复事件忽略。
 	if e is InputEventKey and e.physical_keycode==KEY_TAB and not e.echo:
 		if e.pressed: open_board()
@@ -1039,6 +1406,7 @@ func _input(e):
 	if e.is_action_pressed("back") and mode!="menu":
 		if board: close_board()
 		elif mode in ["play","training"]: toggle_pause()
+		elif mode=="end": return_after_match()
 		else: leave()
 		return
 	if paused: return
@@ -1071,7 +1439,9 @@ func _input(e):
 		stick=((e.position-origin)/75).limit_length()
 	# 训练场与实战共用真实键盘/鼠标/触控输入；只有实战开场倒计时期间不接受任何动作。
 	if warming(): return
-	if not touch and e.is_action_pressed("attack") and not over_button(): pending|=1
+	if not touch and e.is_action_pressed("attack") and not over_button():
+		mouse_attack=true
+		pending|=1
 	if e.is_action_pressed("burst"): pending|=2
 	if e.is_action_pressed("nova"): pending|=4
 
@@ -1194,14 +1564,18 @@ func venue_cues():
 				sound.play(0,"mud",pan)
 
 func _physics_process(dt):
+	if dedicated:
+		empty_time=empty_time+dt if slots.is_empty() else 0.
+		if empty_time>=idle_limit:
+			get_tree().quit()
+			return
 	if paused: return
 	if join_timeout>0:
 		join_timeout-=dt
-		if join_timeout<=0: leave("连接超时，请检查房主 IP")
+		if join_timeout<=0: leave("连接超时，请检查网络后重试")
 	if mode=="lobby":
 		count=slots.size()
-		if "--smoke" in args and count==6: start()
-		elif dedicated and count>=auto_start: start()
+		if not dedicated and "--smoke" in args and count==6: start()
 	if mode=="training":
 		train_step(dt)
 		return
@@ -1224,7 +1598,7 @@ func _physics_process(dt):
 		if not touch:
 			aim=(get_global_mouse_position()-screen(game.players[me].p))/SCALE_MAP
 			aim=(aim/495.0).limit_length() if game.players[me].hero==18 else aim.normalized()
-			if Input.is_action_pressed("attack") and not over_button(): pending|=1
+			if mouse_attack and Input.is_action_pressed("attack") and not over_button(): pending|=1
 		if 0 in fingers.values(): pending|=1
 		if "--smoke" in args:
 			move=game.players[me].p.direction_to(Battle.SIZE/2)
@@ -1232,27 +1606,32 @@ func _physics_process(dt):
 			pending=7
 	if not multiplayer.is_server():
 		if pending&6:
-			ability.rpc_id(1,move.limit_length(),aim,pending)
+			ability.rpc_id(1,move.limit_length(),aim,pending,round_id)
 		else:
-			submit.rpc_id(1,move.limit_length(),aim,pending)
+			submit.rpc_id(1,move.limit_length(),aim,pending,round_id)
 		pending=0
 		return
-	inputs[0]=[move.limit_length(),aim,pending] if slots.has(1) else inputs[0]
+	step_match_inputs(dt,[move.limit_length(),aim,pending])
 	pending=0
-	for i in range(1,6):
-		stale[i]+=dt
-		if stale[i]>0.25: inputs[i]=[Vector2.ZERO,Vector2.ZERO,0]
-	game.tick(dt,inputs)
 	play_events()
-	for i in range(1,6): inputs[i][2]=0
 	if frame%2==0 or game.left<=0:
 		for id in slots:
 			if id==1: continue
 			var i=slots[id]
 			if "--smoke" in args and frame%60==0: print("sync ",frame," ",i," ",game.players[i].p," ",game.players[i].cd)
-			if game.left<=0: result.rpc_id(id,frame,packet_for(i))
-			else: receive.rpc_id(id,frame,packet_for(i))
+			if game.left<=0: result.rpc_id(id,frame,packet_for(i),round_id)
+			else: receive.rpc_id(id,frame,packet_for(i),round_id)
 	if game.left<=0: finish()
+
+func step_match_inputs(dt,local_input):
+	var local_seat=int(slots.get(1,-1))
+	if local_seat>=0: inputs[local_seat]=local_input
+	for i in inputs.size():
+		if i==local_seat: continue
+		stale[i]+=dt
+		if stale[i]>0.25: inputs[i]=[Vector2.ZERO,Vector2.ZERO,0]
+	game.tick(dt,inputs)
+	for command in inputs: command[2]=0
 
 # 训练场的单帧推进：只驱动本机玩家，靶子保持不动也不主动出招。
 func train_step(dt):
@@ -1271,7 +1650,7 @@ func train_step(dt):
 		if not touch:
 			aim=(get_global_mouse_position()-screen(a.p))/SCALE_MAP
 			aim=(aim/495.0).limit_length() if a.hero==18 else aim.normalized()
-			if Input.is_action_pressed("attack") and not over_button(): pending|=1
+			if mouse_attack and Input.is_action_pressed("attack") and not over_button(): pending|=1
 		if 0 in fingers.values(): pending|=1
 	inputs[0]=[move.limit_length(),aim,pending]
 	pending=0
@@ -1288,8 +1667,8 @@ func host_left():
 
 
 @rpc("any_peer","call_remote","reliable")
-func ability(move:Vector2,aim:Vector2,mask:int):
-	submit(move,aim,mask)
+func ability(move:Vector2,aim:Vector2,mask:int,match_id:int):
+	submit(move,aim,mask,match_id)
 
 # Eight bytes per visible shot: position, direction, owner/class, drawing kind and height.
 # Only the host simulates collision, hit and lifetime; clients only restore display shape.

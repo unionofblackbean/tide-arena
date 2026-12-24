@@ -1,6 +1,7 @@
 extends SceneTree
 # 界面相关的回归用例：快速试玩沿用所选角色、首启只要求 ID+头像、自定义头像圆形化、Esc 暂停面板。
 const Profile=preload("res://profile.gd")
+const Battle=preload("res://battle.gd")
 var scene
 var fails=0
 func check(ok,label):
@@ -43,14 +44,55 @@ func run():
 	scene.profile.custom=false
 	scene.forget_custom()
 
-	# 首启档案：只有 ID 与头像，没有联机服务器输入框
+	# 档案界面：只有 ID 与头像，不再出现联机服务器/房主 IP 输入框
 	scene.setup(true)
 	await wait(0.1)
-	check(scene.server_field==null,"首启档案不出现联机服务器输入框")
+	check(scene.get("server_field")==null,"首启档案不出现联机服务器输入框")
 	check(scene.setup_first,"首启标记传给绘制层")
 	scene.setup(false)
 	await wait(0.1)
-	check(scene.server_field!=null,"再次打开档案时才出现联机服务器")
+	check(scene.get("server_field")==null,"再次打开档案也没有联机服务器输入框")
+	check(Profile.new().lobby.is_empty() and scene.lobby_endpoint==scene.profile.lobby,"公开客户端默认没有服务器地址")
+	var previous_lobby=scene.profile.lobby
+	scene.lobby_endpoint=""
+	var net=load("res://net.gd")
+	check(net.address("").is_empty(),"空服务器地址不会发起连接")
+	check(net.address("127.0.0.1:8090")==["127.0.0.1",8090],"命令行可以覆盖 TAL 大厅端口")
+	check(net.address("http://127.0.0.1:8080").is_empty(),"大厅地址拒绝 HTTP URL")
+
+	# 主菜单：删掉在线房间、房主 IP 输入框和旧加入按钮，换成房间码加入
+	scene.menu()
+	await wait(0.1)
+	var menu_texts=[]
+	for c in scene.panel.get_children():
+		if c is Button: menu_texts.append(str(c.text))
+	check(menu_texts.has("创建房间") and menu_texts.has("加入房间"),"主菜单有创建房间与加入房间")
+	check(menu_texts.has("联机服务器"),"主菜单可修改联机服务器地址")
+	check(not menu_texts.has("在线房间") and not menu_texts.has("加入"),"主菜单已移除在线房间和旧加入按钮")
+	check(scene.get("address")==null,"主菜单不再有房主 IP 输入框")
+	scene.join_code_screen()
+	check(scene.mode=="server","未配置地址时，加入房间先打开服务器设置")
+	var endpoint_field=scene.panel.get_children().filter(func(c):return c is LineEdit)[0]
+	endpoint_field.text="http://example.com"
+	endpoint_field.text_submitted.emit(endpoint_field.text)
+	check(scene.mode=="server" and scene.lobby_endpoint.is_empty(),"无效的服务器地址不能保存或连接")
+	endpoint_field.text="  localhost:8090  "
+	endpoint_field.text_submitted.emit(endpoint_field.text)
+	var saved_profile=Profile.new()
+	saved_profile.load_all()
+	check(scene.lobby_endpoint=="localhost:8090" and saved_profile.lobby==scene.lobby_endpoint,"服务器地址保存到本机并可重新读取")
+	await wait(0.08)
+	check(scene.mode=="join_code" and scene.code_field!=null,"加入房间进入 6 位房间码输入界面")
+	check(scene.code_field.max_length==6 and not scene.code_field.placeholder_text.contains("IP"),"加入界面只要求房间码")
+	var join_texts=[]
+	for c in scene.panel.get_children():
+		if c is Button: join_texts.append(str(c.text))
+	check(join_texts.has("加入房间") and join_texts.has("返回"),"房间码界面有加入房间和返回")
+	scene.profile.lobby=previous_lobby
+	scene.profile.save()
+	scene.lobby_endpoint=previous_lobby
+	scene.menu()
+	await wait(0.08)
 
 	# 原生文件对话框的回调路径：Windows 给的是反斜杠路径，喂进来也要能裁剪成头像
 	check(make_image(src,Color(0.2,0.6,0.9)),"重新生成测试图片")
@@ -184,11 +226,35 @@ func run():
 	check(scene.mode=="play" and scene.game.players.size()==6,"AI 补位开启后正常开局补满六席")
 	check(not scene.game.players[1].bot and scene.game.players[1].hero==3,"房主仍坐 1 号位并使用所选英雄")
 	check(scene.game.players[0].bot and scene.game.players[2].bot,"其余空位由机器人补齐")
+	scene.finish()
+	check(scene.panel.get_children().any(func(c):return c is Button and c.text=="返回房间"),"联机结算提供返回房间按钮")
+	scene.return_after_match()
+	check(scene.mode=="lobby" and scene.slots.get(1)==1 and scene.fill_ai,"结算后保留同一房间、席位和 AI 设置")
 	scene.leave()
 	await wait(0.1)
+
+	# 独立服没有本机席位，0 号位的真人输入仍应在当帧消费，不能在冷却结束后重放。
+	scene.slots={2:0}
+	scene.game=Battle.new([9,9,9,9,9,9])
+	var player=scene.game.players[0]
+	player.bot=false
+	var idle=[Vector2.ZERO,Vector2.ZERO,0]
+	for skill in [0,1,2]:
+		scene.inputs[0]=[Vector2.ZERO,Vector2.RIGHT,1<<skill]
+		scene.stale[0]=0.0
+		scene.step_match_inputs(1.0/60.0,idle)
+		check(scene.inputs[0][2]==0,"0 号位的 %d 号攻击输入当帧消费"%skill)
+		player.windup=0.0
+		player.cd[skill]=0.01
+		scene.step_match_inputs(1.0/60.0,idle)
+		check(player.cd[skill]==0.0 and player.windup<=0.0,"0 号位的 %d 号攻击冷却后保持就绪"%skill)
+	scene.inputs[0]=[Vector2.RIGHT,Vector2.RIGHT,0]
+	scene.stale[0]=0.0
+	scene.step_match_inputs(0.3,idle)
+	check(scene.inputs[0]==idle,"断开输入后 0 号位停止移动")
 
 	DirAccess.remove_absolute(src)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.AVATAR_PATH))
 	print("UI CHECKS FAILS ",fails)
 	await wait(0.1)
-	quit()
+	quit(1 if fails else 0)

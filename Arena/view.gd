@@ -24,6 +24,12 @@ var profile=Profile.new()
 # 房间名单：[[席位, ID, 头像, 英雄, peer], ...]，席位 0/2/4 红队，1/3/5 蓝队。
 var room=[]
 var dedicated=false
+# 房间码与在线选角状态：选人时实时显示队友当前选中的角色和锁定状态。
+var room_code=""
+var online_pick=false
+var pick_locked=false
+var online_picks=[]
+var online_locked=[]
 
 var showroom:SubViewport
 var model
@@ -159,14 +165,14 @@ func avatar_badge(center,size,id,custom=false):
 		return
 	art.draw_avatar(self,clampi(id,0,R.DATA.size()-1),center,size*0.92)
 
-# 玩家档案：首次启动只要求 ID 和头像；联机服务器只在之后从徽章重新打开时出现。
+# 玩家档案展示 ID 和头像。
 func setup_screen():
 	box(240,96,780,584,INK,32)
 	txt("玩家档案",262,172,44,GOLD)
 	if setup_first:
 		txt("第一次进入，先给自己起个 ID 再选个头像，房间里所有人都会看到",262,204,19,Color("a8c3ee"))
 	else:
-		txt("ID 和头像所有人可见，联机服务器填在大厅域名或房主 IP",262,204,19,Color("a8c3ee"))
+		txt("ID 和头像所有人可见，联机房间通过 6 位房间码加入",262,204,19,Color("a8c3ee"))
 	txt("玩家 ID",262,274,24,MINT)
 	txt("头像",262,318,24,MINT)
 	for i in R.DATA.size():
@@ -186,7 +192,6 @@ func setup_screen():
 		draw_arc(uc,30,0,TAU,32,Color("4c6f9e"),2,true)
 		txt("+",uc.x-11,uc.y+13,32,Color("4c6f9e"))
 	txt("也可以上传自己的图片：正方形裁切，圆形显示",574,468,17,Color("a8c3ee"))
-	if not setup_first: txt("联机服务器",262,526,24,MINT)
 
 # 组队房间几何：view 负责绘制，main 用同一套坐标摆放「换位」等实际按钮。
 func room_section(team):
@@ -212,9 +217,14 @@ func room_panel():
 	txt("潮 汐 乱 斗   /   好 友 房 间",208,82,13,MINT)
 	txt("3v3 组队",206,134,36,GOLD)
 	txt("红蓝对抗 · 点击空位下方「换位」调整队伍",210,164,16,Color("a8c3ee"))
-	box(922,76,238,46,Color("0f2b56"),23)
-	_frame(922,76,238,46,Color("3b75c4"),23,2)
-	txt("已入座   %d / 6"%room.size(),922,106,19,Color("dceaff"),238)
+	# 房间码醒目展示在右上角：创建成功后自动分配，好友输入它即可加入同一房间。
+	box(858,66,302,72,Color("0f2b56"),20)
+	_frame(858,66,302,72,Color("3b75c4"),20,2)
+	draw_line(Vector2(1090,80),Vector2(1090,124),Color("2a4f86"),2)
+	txt("房 间 码",872,108,13,MINT)
+	txt(room_code if room_code!="" else "------",920,114,30,GOLD,164)
+	txt("已入座",1098,92,12,dim,54)
+	txt("%d / 6"%room.size(),1098,122,20,Color("dceaff"),54)
 	for team in 2:
 		var sec=room_section(team)
 		var c=red if team==0 else blue
@@ -246,7 +256,8 @@ func room_panel():
 				txt("?",rect.position.x,rect.position.y+57,44,Color("4b74aa"),rect.size.x)
 				txt("空位",rect.position.x,rect.position.y+80,13,dim,rect.size.x)
 			else:
-				var hero=clampi(int(e[3]),0,R.DATA.size()-1)
+				var raw_hero=int(e[3])
+				var hero=clampi(raw_hero if raw_hero>=0 else int(e[2]),0,R.DATA.size()-1)
 				var hc=Color(R.TINT[hero])
 				box(rect.position.x,rect.position.y,rect.size.x,rect.size.y,Color("173f76") if mine else Color("10294f"),14)
 				_frame(rect.position.x,rect.position.y,rect.size.x,rect.size.y,Color("52edcd") if mine else Color("2a4c80"),14,2 if mine else 1)
@@ -254,7 +265,8 @@ func room_panel():
 				avatar_badge(Vector2(rect.position.x+40,rect.position.y+47),54,hero,profile.has_custom() and mine)
 				var pname=str(e[1]) if str(e[1])!="" else "玩家"
 				txt(fit(pname,17,92),rect.position.x+74,rect.position.y+38,17,Color("7dffb1") if mine else Color.WHITE,92)
-				txt(fit(R.DATA[hero][0],13,92),rect.position.x+74,rect.position.y+61,13,Color("a8c3ee"),92)
+				var hero_text=R.DATA[raw_hero][0] if raw_hero>=0 else "待选角色"
+				txt(fit(hero_text,13,92),rect.position.x+74,rect.position.y+61,13,Color("a8c3ee"),92)
 				txt("%d 号位"%seat,rect.position.x+74,rect.position.y+80,11,dim,92)
 	# 底栏独立区域：房主开关 / 开始按钮 / 等待提示由 main 在这一条内摆放，互不遮挡。
 	box(118,540,1044,84,Color("081b39"),18)
@@ -309,8 +321,64 @@ func picker():
 		art.draw_icon(self,chosen,i,Vector2(889,y+37),61)
 		txt(["A","E","Q"][i]+"   "+h[2+i*2],928,y+29,19,GOLD)
 		txt(h[3+i*2],928,y+56,16,Color.WHITE)
-	txt("设计者    "+R.DESIGNERS[chosen],43,663,23,GOLD)
-	txt("点击右侧技能可预览动作和音效",418,663,20,Color.WHITE)
+	if online_pick:
+		online_pick_strip()
+	else:
+		txt("设计者    "+R.DESIGNERS[chosen],43,663,23,GOLD)
+		txt("点击右侧技能可预览动作和音效",418,663,20,Color.WHITE)
+
+# 在线选角底栏：实时列出房内每名玩家当前选中的角色，锁定后显示「已锁定」。
+func online_pick_strip():
+	box(26,598,794,92,Color("061733"),18)
+	_frame(26,598,794,92,Color("2f66ab"),18,1)
+	var entries=room.duplicate()
+	entries.sort_custom(func(a,b):return int(a[0])<int(b[0]))
+	if entries.is_empty():
+		txt("等待房间玩家…",26,650,18,Color("a8c3ee"),794)
+		return
+	var uid=multiplayer.get_unique_id()
+	for idx in mini(entries.size(),6):
+		var e=entries[idx]
+		var seat=int(e[0])
+		var peer=int(e[4])
+		var mine=peer==uid
+		var x=34+idx*130
+		var w=124
+		var hero=-1
+		if seat<online_picks.size(): hero=int(online_picks[seat])
+		var ready=seat<online_locked.size() and bool(online_locked[seat])
+		var teamc=Color("ff6b78") if seat%2==0 else Color("56dbff")
+		box(x,606,w,76,Color("173f76") if mine else Color("0f2850"),12)
+		_frame(x,606,w,76,Color("52edcd") if mine else teamc.darkened(0.25),12,2 if mine else 1)
+		var av=clampi(hero if hero>=0 else int(e[2]),0,R.DATA.size()-1)
+		avatar_badge(Vector2(x+25,636),32,av,profile.has_custom() and mine)
+		var pname=str(e[1]) if str(e[1])!="" else "玩家"
+		txt(fit(pname,11,70),x+45,624,11,Color.WHITE,72)
+		var htxt="选择中…" if hero<0 else R.DATA[hero][0]
+		txt(fit(htxt,12,108),x+8,654,12,GOLD if hero>=0 else Color("7f9dc9"),108)
+		if ready:
+			txt("已锁定",x+8,676,10,MINT,108)
+		else:
+			txt("%s队 %d 号位"%["红" if seat%2==0 else "蓝",seat],x+8,676,10,Color("7f9dc9"),108)
+
+# 输入房间码加入：界面只负责绘制，输入框和按钮由 main 创建在同一坐标。
+func join_code_panel():
+	box(300,120,680,480,Color("061733"),30)
+	_frame(300,120,680,480,Color("2f66ab"),30,2)
+	txt("潮 汐 乱 斗   /   加 入 房 间",338,162,13,MINT)
+	txt("加入房间",338,218,42,GOLD)
+	txt("输入房主分享的 6 位房间码，加入同一个房间",340,250,18,Color("a8c3ee"))
+	txt("房 间 码",382,306,18,MINT)
+	txt("房间码不区分大小写，创建后显示在房间右上角",382,434,15,Color("7fa4d4"))
+	txt("进房后等房主开始，再统一选角",382,574,15,Color("7fa4d4"))
+
+func server_panel():
+	box(300,120,680,480,Color("061733"),30)
+	_frame(300,120,680,480,Color("2f66ab"),30,2)
+	txt("联机服务器",338,218,42,GOLD)
+	txt("输入房主提供的服务器地址，默认端口为 8080",340,252,18,Color("a8c3ee"))
+	txt("服务器地址",382,288,18,MINT)
+	txt("地址只保存在当前设备，清空后保存可移除",382,552,15,Color("7fa4d4"))
 
 func backdrop():
 	draw_rect(Rect2(0,0,1280,720),Color("11507f"))
@@ -362,6 +430,10 @@ func _draw():
 		setup_screen()
 	elif mode=="lobby" or mode=="waiting":
 		room_panel()
+	elif mode=="join_code":
+		join_code_panel()
+	elif mode=="server":
+		server_panel()
 	else:
 		box(236,145,808,444,INK,30)
 		txt("等待房主开始",240,255,48,GOLD,800)

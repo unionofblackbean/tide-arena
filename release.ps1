@@ -7,6 +7,20 @@ $repo='unionofblackbean/tide-arena'
 if ((git branch --show-current) -ne 'main' -or (git remote get-url --push origin) -ne "https://github.com/$repo.git"){throw "Check main and origin"}
 if (git status --porcelain --untracked-files=no){throw 'Commit the intended changes first.'}
 $sha=git rev-parse HEAD
+# Public packages come from this commit. Reject explicit deployment IPs before building.
+try {
+    $PSNativeCommandUseErrorActionPreference=$false
+    $addresses=@(git grep -I -h -o -P '(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])' $sha)
+    if ($LASTEXITCODE -gt 1){throw 'Unable to check source for deployment addresses'}
+} finally {
+    $PSNativeCommandUseErrorActionPreference=$true
+}
+foreach ($address in ($addresses | Sort-Object -Unique)){
+    [System.Net.IPAddress]$parsed=$null
+    if ([System.Net.IPAddress]::TryParse($address,[ref]$parsed) -and $address -notin @('0.0.0.0','127.0.0.1')){
+        throw 'Public release source contains a literal IPv4 address'
+    }
+}
 git fetch origin --tags
 $tags=@(git tag --list 'v*' --sort=-version:refname | Where-Object {$_ -match '^v\d+\.\d+\.\d+$'})
 if (!$Version){
@@ -82,14 +96,14 @@ if ((git rev-parse HEAD) -ne $sha){throw 'HEAD changed during build'}
 if ($Version -notin $tags){git tag $Version $sha}
 git push --atomic -u origin main "refs/tags/$Version"
 $notes=@"
-22 名可选角色，支持局域网 3v3 与机器人补位。本版服务端新增 Windows 一键启动 Server/start-windows.bat：双击自动找本机 Python 3 与 Godot（环境变量 GODOT_BIN → 仓库本地 git 配置 godot.bin → PATH），在 0.0.0.0:8080 起大厅，新房间按需拉起独立服（UDP 27700 起），控制台打印联机地址与健康检查提示；带参数「start-windows.bat 2」可 2 人即自动开局（空位 AI 补齐）；按 Ctrl+C 停止大厅时同时关掉已开房间与独立服。其余保持：原生头像对话框、Esc 暂停面板、组队卡片房间可换位、快速试玩用所选角色、场地泥沼/跳板/定时刷新的血包护甲，服务端附 TideArena-Server.zip。
+公开版首次联机请在主菜单填写服务器地址。大厅使用 TAL v1 TCP 专用协议，对局使用 ENet UDP。
 
 $(git log -1 --format=%s)
 
 - Windows x64 下载 TideArena.exe。
 - Android ARM64 下载 TideArena.apk，使用调试签名，尚未经过真机验证。
 - TideArena-Models.zip 含 22 份角色 GLB、对照图和离线图鉴，解压后打开 gallery.html。
-- TideArena-Server.zip 是对局服务端（房间大厅 + systemd + nginx 模板 + 部署脚本 + Windows 一键启动 start-windows.bat），域名请自行填在 deploy.env 里，仓库与安装包内不含域名。
+- TideArena-Server.zip 是对局服务端（TAL 大厅、systemd 单元、部署脚本与 Windows 一键启动脚本）。
 - 联机玩家请使用同一版本。SHA256SUMS.txt 提供文件校验值。
 "@
 if (!$existing){gh release create $Version --repo $repo --verify-tag --draft --title "潮汐乱斗 $Version" --notes $notes}
